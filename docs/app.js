@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const C = window.Core, $ = i => document.getElementById(i);
-const VERSIE = 13;
+const VERSIE = 14;
 const BOX = [46.353, 7.995, 46.447, 8.145], MID = [46.405, 8.075], TEST = [46.42137, 8.09037];
 const COL = { novice: '#1f8a4c', easy: '#1769c9', intermediate: '#d62b22', advanced: '#14181d', '': '#6b7480' };
 const col = f => f.geel ? '#e09a00' : COL[f.grade], lvl = f => LVL[f.grade] + (f.geel ? ', gele route' : '');
@@ -146,7 +146,7 @@ function drawMe() {
   if (me.acc > 25) { if (!ring) ring = L.circle(me.p, { radius: me.acc, color: '#1769c9', weight: 1, fillOpacity: .1, interactive: false }).addTo(map); ring.setLatLng(me.p).setRadius(me.acc); } else if (ring) { ring.remove(); ring = null; }
 }
 const pad = () => innerWidth >= 760 ? { paddingTopLeft: [440, 60], paddingBottomRight: [90, 40] } : { paddingTopLeft: [40, 60 + $('top').offsetHeight], paddingBottomRight: [70, $('sheet').offsetHeight + 80] };
-const fitAll = () => { map.fitBounds(ALL, { ...pad(), ...(innerWidth < 760 && { paddingTopLeft: [8, 30 + $('top').offsetHeight], paddingBottomRight: [8, $('sheet').offsetHeight + 30] }) }); if (V) V.fit(ALL, innerWidth < 760 ? { ...pad3(), left: 6, right: 6 } : pad3()); };
+const fitAll = () => { map.fitBounds(ALL, { ...pad(), ...(innerWidth < 760 && { paddingTopLeft: [8, 30 + $('top').offsetHeight], paddingBottomRight: [8, $('sheet').offsetHeight + 30] }) }); if (V) V.fit(ALL, innerWidth < 760 ? { ...pad3(), left: 30, right: 12 } : pad3()); };
 const fit = c => { map.fitBounds(c, { ...pad(), maxZoom: 16 }); if (V) V.fit(c.flat().length === c.length * 2 ? c : c.flat(), pad3()); };
 
 /* ---------- plaatsbepaling ---------- */
@@ -191,7 +191,26 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 const TABS = [['route', 'route', 'Route'], ['liften', 'lift', 'Liften'], ['weer', 'snow', 'Weer'], ['dag', 'day', 'Mijn dag'], ['sos', 'sos', 'SOS']];
 $('tabs').append(...TABS.map(([k, i, t]) => btn(k === 'sos' ? 'sos' : '', i, t, () => { if (tab === k && !view && !(k === 'route' && R)) return fold(); open(k); }, { 'data-k': k })));
 $('layers').innerHTML = svg('layers'); $('gps').innerHTML = svg('gps');
-const sheet = $('sheet'), fold = v => { sheet.classList.toggle('min', v); size(); }; $('fold').onclick = () => fold();
+const sheet = $('sheet'), fold = v => { // true = klein, false = open, leeg = wisselen
+  if (v == null && sheet.classList.contains('dicht')) sheet.classList.remove('dicht'); else { sheet.classList.remove('dicht'); sheet.classList.toggle('min', v); } size();
+};
+/* Wie de kaart verschuift, wil de kaart zien: het paneel zakt weg tot één balkje. */
+function duck() {
+  if (innerWidth >= 760 || sheet.classList.contains('dicht') || R && R.nav || air || $('body').contains(document.activeElement) && document.activeElement.matches('input[type=text],input[type=search]')) return;
+  if (view === 'zon') return sheet.classList.contains('min') || fold(true); // de tijdschuif blijft
+  $('fold').dataset.t = R ? R.title || 'Naar ' + C.title(R.goal) : view || tab !== 'route' ? ($('body').querySelector('h1') || {}).textContent || 'Menu' : 'Waar wil je heen?'; sheet.classList.add('dicht'); size();
+}
+for (const id of ['map', 'map3']) { let a = null; const el = $(id);
+  el.addEventListener('pointerdown', e => { a = a ? a : [e.clientX, e.clientY]; }, true); el.addEventListener('wheel', duck, { passive: true });
+  el.addEventListener('pointermove', e => { if (a && Math.hypot(e.clientX - a[0], e.clientY - a[1]) > 12) { a = null; duck(); } }, true);
+  for (const x of ['pointerup', 'pointercancel']) addEventListener(x, () => a = null, true); }
+{ // vegen over het paneel: omhoog is groter, omlaag is kleiner
+  let y0 = null, x0 = 0, veeg = 0;
+  const step = up => { const c = sheet.classList; if (up) c.contains('dicht') ? fold() : fold(false); else c.contains('min') ? duck() : fold(true); };
+  sheet.addEventListener('touchstart', e => { const t = e.touches[0]; y0 = e.touches.length > 1 || e.target.matches('input') ? null : t.clientY; x0 = t.clientX; if (y0 != null && !e.target.closest('#fold') && !sheet.classList.contains('min') && $('body').scrollTop > 0) y0 = null; }, { passive: true });
+  sheet.addEventListener('touchend', e => { if (y0 == null) return; const t = e.changedTouches[0], dy = t.clientY - y0, grip = e.target.closest('#fold'); y0 = null; if (Math.abs(dy) < (grip ? 16 : 45) || Math.abs(dy) < Math.abs(t.clientX - x0) * 1.5) return; if (dy < 0 && !grip && !sheet.classList.contains('min')) return; veeg = Date.now(); step(dy < 0); });
+  $('fold').onclick = () => Date.now() - veeg > 400 && fold();
+}
 function size() { document.body.style.setProperty('--h', innerHeight - sheet.getBoundingClientRect().top + 'px'); document.body.style.setProperty('--t', innerWidth >= 760 ? '0px' : $('top').offsetHeight ? $('top').offsetHeight + 'px' : 'var(--sat)'); }
 new ResizeObserver(size).observe(sheet); new ResizeObserver(size).observe($('top')); addEventListener('resize', size);
 function show(...n) { if (view !== 'zon' && shadeUrl) sunOff(); const top = $('body').scrollTop, same = show.id === tab + view; show.id = tab + view; $('body').replaceChildren(...n.flat().filter(Boolean)); $('body').scrollTop = same ? top : 0; for (const b of $('tabs').children) b.setAttribute('aria-current', b.dataset.k === tab); }
@@ -204,7 +223,7 @@ function home() {
   const near = me && me.z != null ? F.filter(f => f.kind === 'lift' && stat(f) !== 'closed').map(f => [f, Math.min(...(f.both ? f.stops : f.stops.slice(0, -1)).map(i => C.dist(me.p, f.c[i])))]).sort((a, b) => a[1] - b[1])[0] : null;
   show(btn('find keep', 'find', 'Waar wil je heen?', () => search()),
     h('div', { class: 'cols keep' }, btn('alt', 'home', set.home ? 'Naar huis' : 'Mijn huis', () => set.home ? go(homeSpot()) : search('dorp', true)), btn('alt', 'eat', 'Eten', () => search('eten')), btn('alt', 'pal', 'Vrienden', friends)),
-    h('div', { class: 'cols keep' }, btn('alt', 'loop', 'Rondje', loopTab), btn('alt', 'sun', 'Zon', sunTab)),
+    h('div', { class: 'cols' }, btn('alt', 'loop', 'Rondje', loopTab), btn('alt', 'sun', 'Zon', sunTab)),
     liveLine(),
     near && row(disc(near[0]), C.title(near[0]), ['Dichtstbijzijnde lift, ' + km(near[1]) + ', ', word(near[0])], () => go(near[0])),
     !me && h('div', { class: 'note' }, F.length ? 'Zet je locatie aan voor routes vanaf waar je staat. Nog niet op de piste? Oefen dan met een testpositie.' : 'Pistes worden geladen…', h('div', { class: 'cols' }, btn('alt', 'gps', 'Locatie aan', () => gpsOn()), btn('alt', 'play', 'Oefenen', test))),
@@ -214,7 +233,7 @@ function home() {
 }
 function liveLine() { // wat is er nu dicht?
   if (!live || !live.sum || !live.sum.lifts) return null; const old = !fresh(), shut = [...new Set(F.filter(f => f.kind === 'lift' && stat(f) === 'closed').map(f => STATION[f.name] || C.title(f)))];
-  return h('button', { class: 'live keep' + (old ? ' w' : ''), type: 'button', onclick: () => open('liften') }, h('b', null, live.sum.lifts.open + ' van ' + live.sum.lifts.total + ' liften open'), h('small', null, (old ? 'Oude stand, van ' : 'Stand van ') + clock(live.at) + (shut.length ? '. Dicht: ' + shut.join(', ') : '')));
+  return h('button', { class: 'live' + (old ? ' w' : ''), type: 'button', onclick: () => open('liften') }, h('b', null, live.sum.lifts.open + ' van ' + live.sum.lifts.total + ' liften open'), h('small', null, (old ? 'Oude stand, van ' : 'Stand van ') + clock(live.at) + (shut.length ? '. Dicht: ' + shut.join(', ') : '')));
 }
 const homeSpot = () => ({ ...spot(set.home.p, set.home.name), kind: 'punt' });
 function levels(after) {
