@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const C = window.Core, $ = i => document.getElementById(i);
-const VERSIE = 17;
+const VERSIE = 18;
 const BOX = [46.353, 7.995, 46.447, 8.145], MID = [46.405, 8.075], TEST = [46.42137, 8.09037];
 const COL = { novice: '#1f8a4c', easy: '#1769c9', intermediate: '#d62b22', advanced: '#14181d', '': '#6b7480' };
 const col = f => f.geel ? '#e09a00' : COL[f.grade], lvl = f => LVL[f.grade] + (f.geel ? ', gele route' : '');
@@ -20,6 +20,7 @@ function h(tag, attr, ...kids) {
   e.append(...kids.flat().filter(x => x != null && x !== false)); return e;
 }
 const ICON = {
+  hart: '<path d="M12 20.500C6 16.500 3 13 3 9a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2c0 4-3 7.500-9 11.500z"/>',
   gondel: '<path d="M2 6l20-3M12 4.500v5M6 9.500h12v7a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM6 14.500h12"/>', stoel: '<path d="M3 4h18M10 4v12M10 9H7v7h9v4M7 20h12"/>', sleep: '<path d="M3 4h18M13 4L11 17M6 17h10M8 21l9-2"/>',
   route: '<path d="M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 18h6a4 4 0 0 0 0-8H9a4 4 0 0 1 0-7h6"/>',
   lift: '<path d="M2 7l20-4M12 5v5M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM5 15h14M12 10v5"/>',
@@ -224,6 +225,7 @@ function home() {
   const near = me && me.z != null ? F.filter(f => f.kind === 'lift' && stat(f) !== 'closed').map(f => [f, Math.min(...(f.both ? f.stops : f.stops.slice(0, -1)).map(i => C.dist(me.p, f.c[i])))]).sort((a, b) => a[1] - b[1])[0] : null;
   show(btn('find keep', 'find', 'Waar wil je heen?', () => search()),
     h('div', { class: 'cols keep' }, btn('alt', 'home', set.home ? 'Naar huis' : 'Mijn huis', () => set.home ? go(homeSpot()) : search('dorp', true)), btn('alt', 'eat', 'Eten', () => search('eten')), btn('alt', 'pal', 'Vrienden', friends)),
+    btn('alt eng' + (me && me.z != null ? ' keep' : ''), 'hart', 'Ik vind het spannend', () => calmTab()),
     h('div', { class: 'cols' }, btn('alt', 'loop', 'Rondje', loopTab), btn('alt', 'sun', 'Zon en mist', sunTab)),
     skyLine(), liveLine(),
     near && row(disc(near[0]), C.title(near[0]), ['Dichtstbijzijnde lift, ' + km(near[1]) + ', ', word(near[0])], () => go(near[0])),
@@ -243,26 +245,33 @@ function levels(after) {
   }, { 'aria-pressed': String(!set.skip.includes(k)), style: '--c:' + COL[k] })));
 }
 function settings() {
-  const time = h('input', { type: 'time', id: 'last', value: set.last, onchange: e => { set.last = e.target.value; alertSeen = {}; keep(); check(); home(); } });
+  const time = h('input', { type: 'time', id: 'last', value: lastTime().t, onchange: e => { set.last = e.target.value; set.lastDay = dayKey(); alertSeen = {}; keep(); check(); home(); } });
   const pace = h('select', { id: 'pace', onchange: e => { set.pace = e.target.value; keep(); net = null; } }, Object.keys(C.PACE).map(k => h('option', { value: k, selected: k === set.pace }, k[0].toUpperCase() + k.slice(1))));
-  return h('div', null, h('div', { class: 'cols' }, h('label', { class: 'f' }, 'Laatste lift om', time), h('label', { class: 'f' }, 'Skitempo', pace)),
+  return h('div', null, h('div', { class: 'cols' }, h('label', { class: 'f' }, 'Laatste lift om', time), h('label', { class: 'f' }, 'Skitempo', pace)), h('small', null, lastWhy()),
     h('div', { class: 'cols' }, btn('alt', 'screen', wake ? 'Scherm blijft aan' : 'Scherm aan houden', async e => { wake = !wake; if (wake) await keepOn(); else if (lock) { lock.release(); lock = null; } home(); }, { 'aria-pressed': String(wake) }), set.home && btn('alt', 'home', 'Ander thuis', () => search('dorp', true))), h('small', { style: 'margin-top:14px' }, 'Aletsch Kompas, versie ' + VERSIE));
 }
 async function keepOn() { try { lock = await navigator.wakeLock.request('screen'); } catch (e) { wake = false; say('Je telefoon staat dit nu niet toe. Zet de schermtime-out langer in de instellingen.'); } }
 
-function lastAt() { if (!set.last) return null; const [a, b] = set.last.split(':'), d = new Date(); d.setHours(a, b, 0, 0); return +d; }
+const autoLast = () => live && Date.now() - live.at < 12096e5 ? C.lastLift(live.hours) : null;
+function lastTime() { // wat jij vandaag invult gaat voor de openingstijden
+  if (set.last && set.lastDay === dayKey()) return { t: set.last, own: true };
+  const a = autoLast(); return a ? { t: a.last, close: a.close } : { t: set.last || '', old: !!set.last };
+}
+const lastWhy = () => { const l = lastTime(); return l.own ? 'De tijd die je vandaag zelf hebt ingevuld.' : l.close ? 'Het gebied sluit volgens LiftRadar om ' + l.close + '. Ik houd een half uur marge aan. Staat er iets anders op het bord bij de lift, vul dat dan in; dat geldt voor vandaag.' : l.old ? 'Dit is een tijd van een eerdere dag. Controleer hem op het bord bij de lift.' : 'De tijd is nu niet bekend. Kijk op het bord bij de lift en vul hem in.'; };
+function lastAt() { const l = lastTime().t; if (!l) return null; const [a, b] = l.split(':'), d = new Date(); d.setHours(a, b, 0, 0); return +d; }
 function homeBy() { // tot wanneer kun je nog weg om thuis te komen?
   if (!set.home || !me || me.z == null || !F.length) return null;
   const r = C.route(network(), me.p, { point: set.home.p }); if (r.why) return { r };
   const t = lastAt(); return { r, by: t ? C.deadline(r, t) : null, lifts: r.steps.filter(s => s.mode === 'lift') };
 }
 function leave() {
+  if (!set.home) return h('div', { class: 'note' }, 'Kies bij Mijn huis waar je slaapt. Dan waarschuw ik je op tijd voor de laatste lift' + (lastTime().t ? ', vandaag rond ' + lastTime().t : '') + '.');
   const x = homeBy(); if (!x) return null;
   if (x.r.why) return h('div', { class: 'note' }, 'Geen route naar huis gevonden met je huidige kleuren en de open liften.');
   if (!x.lifts.length) return h('div', { class: 'note' }, 'Naar huis: ' + mins(x.r.sec) + ', geen lift nodig.');
   if (!x.by) return h('div', { class: 'note' }, 'Naar huis: ' + mins(x.r.sec) + ', met ' + x.lifts.length + (x.lifts.length > 1 ? ' liften' : ' lift') + '. Vul hieronder in hoe laat de laatste lift gaat, dan waarschuw ik je op tijd.');
   const late = Date.now() > x.by - 18e5;
-  return h('div', { class: 'note' + (late ? ' w' : '') }, h('b', null, Date.now() > x.by ? 'Je haalt de laatste lift naar huis waarschijnlijk niet meer.' : 'Vertrek uiterlijk ' + clock(x.by) + ' naar huis.'), ' De laatste lift die je nodig hebt is ' + C.title(x.lifts[x.lifts.length - 1].f) + '.');
+  return h('div', { class: 'note' + (late ? ' w' : '') }, h('b', null, Date.now() > x.by ? 'Je haalt de laatste lift naar huis waarschijnlijk niet meer.' : 'Vertrek uiterlijk ' + clock(x.by) + ' naar huis.'), ' De laatste lift die je nodig hebt is ' + C.title(x.lifts[x.lifts.length - 1].f) + ', gerekend tot ' + lastTime().t + (lastTime().own ? '' : ' (geschat)') + '.');
 }
 function check() {
   const x = homeBy(); if (!x || !x.by || demo || Date.now() - x.by > 36e5) return; const left = (x.by - Date.now()) / 6e4;
@@ -305,8 +314,8 @@ function info(f) {
     line && btn('alt', 'fly', 'Vlieg erover in 3D', () => flyOver(f.c), { style: 'width:100%;margin-top:10px' }),
     !line && h('div', { class: 'cols' }, btn('alt', 'share', 'Deel als trefpunt', () => share(f.c[0], f.name === 'Punt op de kaart' ? 'Trefpunt' : f.name)), btn('alt', 'home', 'Dit is thuis', () => setHome(f.c[0], f.kind === 'punt' ? 'je eigen plek' : f.name))));
 }
-function calc(f, skip) {
-  const n = skip ? C.build(F, { closed: x => stat(x) === 'closed', unsure: x => fresh() && !stat(x), pace: set.pace, ele }) : network();
+function calc(f, skip) { // skip: true = alle kleuren, 'rust' of 'mist' = de rustigste weg
+  const n = skip ? C.build(F, { calm: skip === true ? '' : skip, closed: x => stat(x) === 'closed', unsure: x => fresh() && !stat(x), pace: skip === true ? set.pace : 'rustig', ele }) : network();
   const rising = trend.length > 4 && trend[trend.length - 1] - trend[0] > 15, near = rising && !demo ? F.find(x => x.kind === 'lift' && C.nearestOn(me.p, x.c).d < 30) : null;
   return C.route(n, me.p, f.kind === 'lift' || f.kind === 'piste' ? { feature: f } : { point: f.c[0] }, { onLift: near });
 }
@@ -323,6 +332,31 @@ function go(f, any) {
   }
   R = { goal: f, r, any, nav: false, at: null, said: {} }; draw(); plan(); fit(r.line);
 }
+/* ---------- het is even spannend ---------- */
+const calmMode = x => x === 'rust' || x === 'mist';
+const metres = m => m < 1000 ? Math.max(10, Math.round(m / 50) * 50) + ' m' : km(m);
+function calmText(r) { // eerlijk zeggen wat je tegenkomt
+  const M = r.mix || {}, hard = [['intermediate', 'rood'], ['advanced', 'zwart'], ['geel', 'gele route'], ['', 'onbekend niveau']].filter(([k]) => M[k] > 20).map(([k, t]) => metres(M[k]) + ' ' + t), blue = (M.easy || 0) + (M.novice || 0) > 20;
+  const st = r.steps.filter(s => s.mode === 'ski' && s.m > 60).map(s => C.steep(s.line, ele)).filter(Boolean).map(s => s.max), down = r.steps.filter(s => s.mode === 'lift' && s.down > 60).map(s => C.title(s.f));
+  return { easy: !hard.length, t: (down.length ? 'Naar beneden met ' + down.join(' en ') + '. ' : '') + (hard.length ? 'Let op: ' + hard.join(' en ') + (blue ? ', verder blauw' : '') : blue ? 'Alleen blauw' : 'Je hoeft bijna niet te skiën') + (Math.max(0, ...st) > 32 ? ', met een kort steiler stuk' : '') + (r.walk > 150 ? ', ' + metres(r.walk) + ' lopen' : '') + '.', down };
+}
+let fog = null;
+function calmTab() {
+  if (R) { stopPlay(); stopFly(); if (R.nav) { R = null; save('ak10route', null); $('nav').hidden = true; } else R = null; draw(); }
+  tab = 'route'; view = 'rust'; fold(false); const close = () => { fog = null; view = null; home(); }, top = head('Rustig aan', 'Even stoppen mag. Ga aan de rand van de piste staan, waar anderen je van boven zien.', close);
+  if (!me || me.z == null) return show(top, h('p', { class: 'note' }, me ? 'Je bent nog buiten het skigebied. Op de piste zoekt deze knop de rustigste weg naar beneden.' : 'Zet je locatie aan, dan zoek ik de rustigste weg naar beneden.'), h('div', { class: 'cols' }, !me && btn('alt', 'gps', 'Locatie aan', () => gpsOn(() => { if (view === 'rust') calmTab(); })), btn('alt', 'play', 'Oefenen', () => { test(); calmTab(); })));
+  const here = nearPlace(); if (fog == null) fog = !!here && skyOf(here).k === 'grijs'; const mode = fog ? 'mist' : 'rust';
+  const net2 = C.build(F, { calm: mode, closed: x => stat(x) === 'closed', unsure: x => fresh() && !stat(x), pace: 'rustig', ele }), last = lastAt(), try1 = (f, icon2, label, note) => { const r = C.route(net2, me.p, { point: f.c[0] }); return r.why ? null : { f, r, icon2, label, note, x: calmText(r), late: last && C.deadline(r, last) != null && C.deadline(r, last) < Date.now() }; };
+  const by = (a, b) => a.late - b.late || a.r.cost - b.r.cost, towns = villages().filter(f => /^(Riederalp|Bettmeralp|Fiescheralp)$/.test(f.name)).map(f => try1(f, 'home', 'Naar ' + f.name)).filter(Boolean).sort(by);
+  const eat = F.filter(f => f.kind === 'eten' && (ele(f.c[0]) || 0) > 1800).sort((a, b) => C.dist(me.p, a.c[0]) - C.dist(me.p, b.c[0])).slice(0, 8).map(f => try1(f, 'eat', 'Even opwarmen: ' + f.name, 'Openingstijd niet bekend.')).filter(Boolean).sort(by)[0];
+  const thuis = set.home && try1(homeSpot(), 'home', 'Naar huis: ' + set.home.name), list = [towns[0], eat, thuis, ...towns.slice(1)].filter((x, i, a) => x && a.findIndex(y => y && C.dist(y.f.c[0], x.f.c[0]) < 80) === i);
+  const start2 = x => { view = null; const weinig = fog; fog = null; R = { goal: x.f, r: x.r, any: mode, nav: false, at: null, said: {} }; if (weinig && !set.voice) { set.voice = true; keep(); speak('De stem staat aan. Volg de pistepalen en ga rustig.', true); } draw(); plan(); fit(x.r.line); };
+  show(top, btn('alt', 'fog', fog ? 'Ik zie weinig: ja' : 'Ik zie weinig: nee', () => { fog = !fog; calmTab(); }, { 'aria-pressed': String(fog), style: 'width:100%' }),
+    fog && h('div', { class: 'note w' }, h('b', null, 'Ga niet verder als je de volgende pistepaal niet ziet. '), 'Blijf bij de rand en bij elkaar, en ski van paal naar paal. De gps kan er tientallen meters naast zitten.'),
+    ...(list.length ? list.map((x, i) => h('button', { class: 'row rust' + (i ? '' : ' best'), type: 'button', onclick: () => start2(x) }, h('span', { class: 'disc ' + (x.icon2 === 'eat' ? 'eten' : 'thuis') }, ico(x.icon2)), h('div', null, !i && h('small', { class: 'tip' }, x.x.easy ? 'De rustigste keuze' : 'De rustigste keuze die er nu is'), h('b', null, x.label), h('small', null, mins(x.r.sec) + '. ' + x.x.t + (x.note ? ' ' + x.note : '')), x.late && h('small', { class: 'bad' }, 'De lift onderweg haal je waarschijnlijk niet meer.')))) : [h('p', { class: 'note w' }, 'Ik vind geen route met de liften en pistes die nu open zijn. Vraag het liftpersoneel of iemand van de pistewacht.')]),
+    list.some(x => x.x.down.length) && h('small', null, 'Met de lift naar beneden? Vraag het liftpersoneel of je mee mag.'),
+    h('div', { class: 'note' }, h('b', null, 'Durf je echt niet verder? '), 'Blijf waar je bent en vraag hulp aan een skileraar, de pistewacht of iemand die langskomt. Gewond, of kun je niet meer weg: bel.', btn('alt', 'sos', 'Naar SOS', () => open('sos'), { style: 'width:100%;margin-top:8px' })));
+}
 function profile(r, plain) {
   const w = 340, H = 60, pts = []; let run = 0; const L2 = r.line;
   for (let i = 0; i < L2.length; i++) { if (i) run += C.dist(L2[i - 1], L2[i]); const z = ele(L2[i]); if (z != null) pts.push([run, z]); }
@@ -335,13 +369,15 @@ function profile(r, plain) {
 function plan() {
   const { r, goal } = R; tab = 'route'; view = null;
   const down = r.steps.reduce((a, s) => a + (s.mode === 'lift' ? 0 : s.down), 0), unk = new Set(r.steps.filter(s => s.f && !stat(s.f)).map(s => s.f)).size, shut = r.steps.filter(s => s.f && stat(s.f) === 'closed');
-  const over = r.steps.length && r.walk > 150, lv = [...r.grades].filter(g => set.skip.includes(g)).map(g => LVL[g]);
+  const over = r.steps.length && r.walk > 150, lv = calmMode(R.any) ? [] : [...r.grades].filter(g => set.skip.includes(g)).map(g => LVL[g]);
   const slider = demo && h('input', { type: 'range', id: 'sim', min: 0, max: Math.round(r.m), value: R.at || 0, 'aria-label': 'Testpositie verschuiven', oninput: e => { stopPlay(); if (!R.nav) begin(); R.at = +e.target.value; setMe(along(r.line, R.at)); } });
   show(head(R.title || 'Naar ' + C.title(goal), [h('b', null, mins(r.sec)), ', ' + km(r.m) + (down > 20 ? ', ' + Math.round(down / 10) * 10 + ' m dalen' : ''), demo ? ', testpositie' : ''], quit), profile(r),
     !R.nav && btn('big keep', 'play', demo ? 'Speel de rit af' : 'Start', () => { begin(); if (demo) { play(); plan(); } }),
     R.nav && h('div', { class: 'cols keep' }, btn('alt', set.voice ? 'sound' : 'mute', set.voice ? 'Stem aan' : 'Stem uit', () => { set.voice = !set.voice; keep(); if (set.voice) speak('Stem staat aan.', true); plan(); }, { 'aria-pressed': String(set.voice) }), demo && btn('alt', timer ? 'stop' : 'play', timer ? 'Pauze' : 'Speel af', () => { timer ? stopPlay() : play(); plan(); }), btn('alt', 'x', 'Stop', quit)),
+    R.nav && !calmMode(R.any) && btn('alt eng' + (demo ? '' : ' keep'), 'hart', 'Ik vind het spannend', () => calmTab()),
     !R.nav && h('div', { class: 'cols' }, btn('alt', 'fly', 'Vlieg erover in 3D', () => flyOver(r.line)), R.stops && btn('alt', 'loop', 'Ander rondje', () => makeLoop(true))),
     slider, lv.length ? h('div', { class: 'note w' }, 'Let op: deze route gaat over ' + lv.join(' en ') + ', die je hebt uitgezet.') : null, shut.length ? h('div', { class: 'note w' }, name(shut[0]) + ' is gesloten gemeld.') : null,
+    calmMode(R.any) && h('div', { class: 'note' }, h('b', null, 'Rustigste weg. '), calmText(r).t + ' Borden en pistepalen gaan altijd voor.'),
     over && h('div', { class: 'note' }, 'Hierin zit ongeveer ' + km(r.walk) + ' lopen, gemeten in een rechte lijn.'),
     h('div', { style: 'margin-top:8px' }, r.steps.map(s => row(disc(s.f, s.mode), name(s), [s.mode === 'ski' ? lvl(s.f) + ', ' : '', km(s.m) + ', ' + mins(s.sec), s.f ? ', ' : '', s.f && word(s.f)], () => fit(s.line)))),
     h('small', { style: 'margin-top:8px' }, 'Tijden zijn een schatting' + (unk ? ' en de status is van ' + unk + (unk > 1 ? ' onderdelen' : ' onderdeel') + ' onbekend' : '') + '. Borden en pistewacht gaan altijd voor.'));
@@ -538,7 +574,7 @@ async function status(force) {
     const i = await json('https://liftradar.eu/json/ch/aletsch-arena.json'); let d = {};
     if (i.details) try { const u = new URL(i.details, 'https://liftradar.eu/'); if (u.origin === 'https://liftradar.eu') d = await json(u.href); } catch (e) {}
     const at = Date.parse(i.status_from || i.lifts_updated_at || i.fetched_at);
-    live = { at: isNaN(at) ? 0 : at, sum: { lifts: i.lifts, slopes: i.slopes }, snow: i.snow, ava: i.avalanche, lifts: d.lifts || [], slopes: d.slopes || [] }; save('ak10live', live); net = null; draw();
+    live = { at: isNaN(at) ? 0 : at, sum: { lifts: i.lifts, slopes: i.slopes }, hours: i.hours, snow: i.snow, ava: i.avalanche, lifts: d.lifts || [], slopes: d.slopes || [] }; save('ak10live', live); net = null; draw();
     if (R && !R.nav && !R.stops && tab === 'route' && !view) go(R.goal, R.any);
   } catch (e) { busy = 0; if (force) say('De liftstatus is nu niet bereikbaar.'); }
   if (tab === 'liften' && !view) lifts(); else if (tab === 'route' && !view && !R) home();
@@ -605,6 +641,7 @@ function sos() {
     real ? h('div', { class: 'note' }, h('div', { class: 'coord' }, pos), h('small', null, [me.z != null && Math.round(me.z) + ' m hoogte', place, 'nauwkeurig tot ' + Math.round(me.acc) + ' m'].filter(Boolean).join(', '))) : btn('big', 'gps', 'Toon mijn plek', () => gpsOn(() => { if (tab === 'sos') sos(); })),
     h('a', { class: 'big', href: 'tel:144', style: 'background:#c4231c' }, ico('phone'), 'Bel 144, redding Wallis'), real && h('div', { class: 'cols' }, btn('alt', 'share', 'Stuur mijn plek', () => navigator.share ? navigator.share({ text }).catch(() => {}) : copy(text)), btn('alt', null, 'Kopieer', () => copy(text))),
     call('112', 'Algemeen noodnummer in Europa'), call('1414', 'Rega, Zwitserse luchtredding'),
+    btn('alt eng', 'hart', 'Niet gewond, wel spannend', () => calmTab()),
     h('h2', null, 'Bij een ongeluk'), h('ol', null, ['Zet gekruiste ski’s boven de plek en waarschuw anderen.', 'Bel en zeg waar je bent, wat er is gebeurd en hoeveel gewonden er zijn.', 'Houd het slachtoffer warm en blijf erbij.', 'Komt er een helikopter? Beide armen omhoog in een V betekent: ja, hulp nodig.'].map(t => h('li', null, t))));
 }
 

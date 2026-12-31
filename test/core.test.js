@@ -79,3 +79,14 @@ test('zon of grijs volgens satelliet en meetstation', () => {
   const c = 'station_abbr;reference_timestamp;tre200s0;ure200s0;fu3010z1;sre000z0\r\nEGH;31.12.2026 15:00;-12.4;74.8;33.1;3\r\n', n = Date.UTC(2026, 11, 31, 15, 10);
   A.deepEqual(C.station(c, n), { at: Date.UTC(2026, 11, 31, 15), sun: 3, t: -12.4, rh: 74.8, gust: 33.1 }); A.equal(C.station(c, n + 9e6), null);
 });
+test('rustigste weg kiest blauw boven kort en zwart, en daalt met de lift bij mist', () => {
+  const X = C.parse([...W, way(7, { 'piste:type': 'downhill', ref: '3', 'piste:difficulty': 'easy' }, [[46.41, 8.0502], [46.409, 8.07], [46.40, 8.06]])], ele), top = [46.41, 8.0502], to = { feature: hut };
+  A.deepEqual(Object.keys(C.route(C.build(X, { ele }), top, to).mix), ['advanced']); const r = C.route(C.build(X, { ele, calm: 'rust' }), top, to); A.deepEqual(Object.keys(r.mix), ['easy']); A.ok(r.cost > 0);
+  const G = C.parse([way(1, { aerialway: 'gondola', name: 'Gondel' }, [[46.40, 8.05], [46.41, 8.05]]), W[1]], ele), end = { point: [46.40, 8.0501] };
+  A.ok(!C.route(C.build(G, { ele }), top, end).steps.some(s => s.mode === 'lift')); A.ok(C.route(C.build(G, { ele, calm: 'mist' }), top, end).steps.some(s => s.mode === 'lift'));
+});
+test('laatste lift uit de openingstijden', () => {
+  const s = [{ kind: 'day', days: null, starts: null, ends: null, to: '16:30' }, { kind: 'evening', days: ['tue'], to: '21:00' }], d = new Date(2026, 11, 29, 12);
+  A.deepEqual(C.lastLift({ sessions: s, special_days: [] }, d), { close: '16:30', last: '16:00' }); A.equal(C.lastLift({ sessions: s, special_days: [{ date: '2026-12-29' }] }, d), null);
+  A.equal(C.lastLift({ sessions: [{ ...s[0], days: ['mon'] }] }, d), null); A.equal(C.lastLift({ sessions: [{ ...s[0], ends: '2026-12-01' }] }, d), null); A.equal(C.lastLift(null), null);
+});

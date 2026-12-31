@@ -161,12 +161,21 @@ function walkSec(m, a, b, ele) {
   return m / WALK + up * 7; // stijgen op skischoenen kost tijd
 }
 
+/* Extra weerstand voor de rustigste weg: liever om over blauw dan kort over iets steils. calm: 'rust' of 'mist'. */
+const SCARY = { novice: 0, easy: 0, intermediate: 5, advanced: 20, '': 4 };
+const veil = calm => calm === 'mist' ? 2.5 : 1; // bij mist weegt alles buiten de lift zwaarder
+const dread = (f, sec, m, z0, z1, calm) => {
+  const s = z0 == null || z1 == null || m < 20 ? 0 : (z0 - z1) / m;
+  return sec * (1 + (f.geel ? 30 : SCARY[f.grade] ?? 4) + Math.max(0, s - .25) * 40) * veil(calm) - sec;
+};
+
 /* Netwerk bouwen; opnieuw doen als status, niveau of tempo verandert. */
-function build(features, { closed = () => false, unsure = () => false, skip = new Set(), pace = 'normaal', ele = () => null } = {}) {
+function build(features, { closed = () => false, unsure = () => false, skip = new Set(), pace = 'normaal', ele = () => null, calm = '' } = {}) {
   const pos = new Map(), out = new Map(), segs = [], boards = [];
   const node = p => { const k = key(p); if (!pos.has(k)) { pos.set(k, p); out.set(k, []); } return k; };
   const wait = f => /magic_carpet|rope_tow/.test(f.type) ? 60 : WAIT;
-  const add = (a, b, sec, m, f, mode, line, extra = 0) => out.get(a).push({ to: b, sec, cost: sec + extra, m, f, mode, line });
+  const add = (a, b, sec, m, f, mode, line, extra = mode === 'walk' ? foot(sec, m) : 0) => out.get(a).push({ to: b, sec, cost: sec + extra, m, f, mode, line });
+  const foot = (sec, m) => calm ? (sec * 3 + m * 8) * veil(calm) - sec : 0; // kruipdoor-sluipdoor lopen is niet rustig
   const ends = [], speed = PACE[pace] || 1;
   for (const f of features) {
     if (f.kind === 'lift') {
@@ -178,9 +187,9 @@ function build(features, { closed = () => false, unsure = () => false, skip = ne
         const sec = wait(f) + (f.sec ? f.sec * m / total : m / (LIFT[f.type] || 2.8));
         const a = node(line[0]), b = node(line[line.length - 1]);
         // omlaag met de lift alleen als skiën geen redelijke keus is
-        const drop = (ele(line[0]) ?? 0) - (ele(line[line.length - 1]) ?? 0), pen = d => (unsure(f) ? 180 : 0) + (d > 60 ? 900 : 0);
-        add(a, b, sec, m, f, 'lift', line, pen(drop));
-        if (f.both) add(b, a, sec, m, f, 'lift', line.slice().reverse(), pen(-drop));
+        const drop = (ele(line[0]) ?? 0) - (ele(line[line.length - 1]) ?? 0), pen = d => (unsure(f) ? 180 : 0) + (d > 60 ? calm ? calm === 'mist' ? 0 : 120 : 900 : 0) + (calm && !/gondola|cable|mixed|funic|chair/.test(f.type) ? 240 : 0);
+        add(a, b, sec, m, f, 'lift', line, pen(drop) - (calm === 'mist' && f.both && drop > 60 ? sec * .6 : 0));
+        if (f.both) add(b, a, sec, m, f, 'lift', line.slice().reverse(), pen(-drop) - (calm === 'mist' && drop < -60 ? sec * .6 : 0));
       }
     } else if (f.kind === 'piste') {
       if (closed(f) || f.grade && skip.has(f.grade)) continue;
@@ -189,12 +198,13 @@ function build(features, { closed = () => false, unsure = () => false, skip = ne
         const z0 = ele(a), z1 = ele(b), s = z0 == null || z1 == null || m < 20 ? -.1 : (z1 - z0) / m;
         return s > .03 ? walkSec(m, a, b, ele) : s > -.03 ? m / Math.min(v, 2.2) : m / v;
       };
+      const more = calm ? (sec, m, a, b) => dread(f, sec, m, ele(a), ele(b), calm) + (unsure(f) ? sec * .3 : 0) : () => 0;
       for (let i = 1; i < f.c.length; i++) {
         const a = f.c[i - 1], b = f.c[i], m = dist(a, b); if (!m) continue;
         const A = node(a), B = node(b);
-        add(A, B, secs(m, a, b), m, f, 'ski', [a, b]);
-        if (f.both) add(B, A, secs(m, b, a), m, f, 'ski', [b, a]);
-        segs.push({ a, b, A, B, m, f, secs });
+        const go = secs(m, a, b); add(A, B, go, m, f, 'ski', [a, b], more(go, m, a, b));
+        if (f.both) { const go = secs(m, b, a); add(B, A, go, m, f, 'ski', [b, a], more(go, m, b, a)); }
+        segs.push({ a, b, A, B, m, f, secs, more });
       }
       ends.push(f.c[0], f.c[f.c.length - 1]);
     }
@@ -220,12 +230,12 @@ function build(features, { closed = () => false, unsure = () => false, skip = ne
     const near = [...pos].filter(([k]) => own.get(k) !== f).map(([k, q]) => [dist(f.c[i], q), k, q]).filter(x => x[0] < 350).sort((x, y) => x[0] - y[0]).slice(0, 4);
     for (const [m, k, q] of near) { add(a, k, 15 + walkSec(m, f.c[i], q, ele) * 1.3, m, null, 'walk', [f.c[i], q]); add(k, a, 15 + walkSec(m, q, f.c[i], ele) * 1.3, m, null, 'walk', [q, f.c[i]]); }
   }
-  return { pos, out, segs, boards, ele };
+  return { pos, out, segs, boards, ele, calm };
 }
 
 /* Snelste route. to: {feature} of {point}. from: [lat,lon]. */
 function route(net, from, to, { reach = 1200, onLift = null } = {}) {
-  const { pos, out, segs, boards, ele } = net;
+  const { pos, out, segs, boards, ele, calm } = net, off = d => calm ? d * 8 * veil(calm) : 0; // van de piste af lopen is nooit rustig
   const START = '@start', GOAL = '@goal', first = [], last = new Map();
   const P = k => k === START ? from : k === GOAL ? goalPos : pos.get(k);
   let goalPos = null;
@@ -241,10 +251,10 @@ function route(net, from, to, { reach = 1200, onLift = null } = {}) {
     const min = Math.min(Infinity, ...near.map(x => x.h.d), ...b2.map(x => x.d));
     const lim = Math.max(150, min * 1.5 + 50);
     for (const { s, h } of near) if (h.d <= lim) {
-      const m = dist(h.p, s.b), w = walkSec(h.d, from, h.p, ele) * (h.d < 40 ? .5 : 1.3);
-      first.push({ to: s.B, sec: w + s.secs(m, h.p, s.b), m: h.d + m, f: s.f, mode: 'ski', line: [from, h.p, s.b], walk: h.d });
+      const m = dist(h.p, s.b), w = walkSec(h.d, from, h.p, ele) * (h.d < 40 ? .5 : 1.3), go = s.secs(m, h.p, s.b);
+      first.push({ to: s.B, sec: w + go, cost: w + go + s.more(go, m, h.p, s.b) + off(h.d), m: h.d + m, f: s.f, mode: 'ski', line: [from, h.p, s.b], walk: h.d });
     }
-    for (const { b, d } of b2) if (d <= lim) first.push({ to: b.k, sec: walkSec(d, from, pos.get(b.k), ele) * 1.3, m: d, f: null, mode: 'walk', line: [from, pos.get(b.k)], walk: d });
+    for (const { b, d } of b2) if (d <= lim) first.push({ to: b.k, sec: walkSec(d, from, pos.get(b.k), ele) * 1.3, cost: walkSec(d, from, pos.get(b.k), ele) * 1.3 + off(d), m: d, f: null, mode: 'walk', line: [from, pos.get(b.k)], walk: d });
   }
   if (!first.length) return { why: 'ver' };
 
@@ -265,10 +275,10 @@ function route(net, from, to, { reach = 1200, onLift = null } = {}) {
     const min = Math.min(Infinity, ...near.map(x => x.h.d), ...b2.map(x => x.d)), lim = Math.max(450, min * 1.4 + 40);
     if (min > reach) return { why: 'doel' };
     for (const { s, h } of near) if (h.d <= lim) {
-      const m = dist(s.a, h.p), w = walkSec(h.d, h.p, goalPos, ele) * 1.3;
-      finish(s.A, { to: GOAL, sec: s.secs(m, s.a, h.p) + w, m: m + h.d, f: s.f, mode: 'ski', line: [s.a, h.p, goalPos], walk: h.d });
+      const m = dist(s.a, h.p), w = walkSec(h.d, h.p, goalPos, ele) * 1.3, go = s.secs(m, s.a, h.p);
+      finish(s.A, { to: GOAL, sec: go + w, cost: go + w + s.more(go, m, s.a, h.p), m: m + h.d, f: s.f, mode: 'ski', line: [s.a, h.p, goalPos], walk: h.d });
       const here = project(from, s.a, s.b); // start en doel op hetzelfde stukje
-      if (here.d < 60 && here.t < h.t) { const mm = dist(here.p, h.p); first.push({ to: GOAL, sec: s.secs(mm, here.p, h.p) + w, m: mm + h.d, f: s.f, mode: 'ski', line: [from, h.p, goalPos], walk: h.d }); }
+      if (here.d < 60 && here.t < h.t) { const mm = dist(here.p, h.p), g2 = s.secs(mm, here.p, h.p); first.push({ to: GOAL, sec: g2 + w, cost: g2 + w + s.more(g2, mm, here.p, h.p) + off(here.d), m: mm + h.d, f: s.f, mode: 'ski', line: [from, h.p, goalPos], walk: h.d }); }
     }
     for (const { k, d } of b2) if (d <= lim) finish(k, { to: GOAL, sec: walkSec(d, pos.get(k), goalPos, ele) * 1.3, m: d, f: null, mode: 'walk', line: [pos.get(k), goalPos], walk: d });
     const direct = dist(from, goalPos);
@@ -284,6 +294,7 @@ function route(net, from, to, { reach = 1200, onLift = null } = {}) {
   if (!prev.has(GOAL)) return { why: 'geen' };
   const path = []; for (let k = GOAL; k !== START;) { const [p, e] = prev.get(k); path.unshift(e); k = p; }
 
+  const mix = {}; for (const e of path) if (e.mode === 'ski') { const k = e.f.geel ? 'geel' : e.f.grade; mix[k] = (mix[k] || 0) + e.m - (e.walk || 0); }
   const raw = [], line = [from]; let m = 0, sec = 0, walk = 0; const all = new Set();
   const same = (l, e) => l && l.mode === e.mode && (e.mode === 'walk' || title(l.f) === title(e.f));
   const join = (l, e) => { l.m += e.m; l.sec += e.sec; l.line.push(...e.line); for (const w of e.ways) l.ways.add(w); if (e.f && LEVELS.indexOf(e.f.grade) > LEVELS.indexOf(l.f.grade)) l.f = e.f; };
@@ -310,7 +321,7 @@ function route(net, from, to, { reach = 1200, onLift = null } = {}) {
     for (const p of [x.line[0], ...x.line.slice(1)]) { const q = ele(p); if (q == null) continue; if (z != null) q > z ? up += q - z : down += z - q; z = q; }
     x.up = up; x.down = down;
   }
-  return { steps: list, line, m, sec, walk, grades, ways: all };
+  return { steps: list, line, m, sec, walk, grades, ways: all, mix, cost: D.get(GOAL) };
 }
 
 /* Losse routes achter elkaar plakken tot één. */
@@ -428,6 +439,17 @@ function deadline(r, closing, margin = 600) {
   return closing - (l[l.length - 1].at + margin) * 1000;
 }
 
+/* Laatste lift volgens de openingstijden van het gebied, met een half uur marge. Bij twijfel null. */
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+function lastLift(h, d = new Date(), margin = 30) {
+  if (!h || !Array.isArray(h.sessions)) return null;
+  const day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  if (Array.isArray(h.special_days) && h.special_days.length && JSON.stringify(h.special_days).includes(day)) return null;
+  const t = h.sessions.filter(s => s && s.kind === 'day' && /^\d{1,2}:\d{2}$/.test(s.to || '') && (!s.days || s.days.includes(DAYS[d.getDay()])) && (!s.starts || s.starts <= day) && (!s.ends || s.ends >= day)).map(s => { const [a, b] = s.to.split(':'); return a * 60 + +b; });
+  if (!t.length) return null; const m = Math.min(...t), f = x => String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
+  return { close: f(m), last: f(m - margin) };
+}
+
 /* Dagteller. Bepaalt uit hoogte of je skiet of in de lift zit. */
 function newDay() { return { km: 0, down: 0, up: 0, runs: 0, lifts: 0, top: 0, high: null, sec: 0, mode: '', st: null, track: [] }; }
 function feed(day, g, z) {
@@ -456,6 +478,6 @@ function feed(day, g, z) {
 function closeRun(day) { if ((day.st.run || 0) >= 40) day.runs++; day.st.run = 0; }
 const runsOf = d => d.runs + (d.mode === 'ski' && (d.st?.run || 0) >= 40 ? 1 : 0);
 
-const api = { LEVELS, PACE, dist, key, length, terrain, parse, statusOf, title, project, nearestOn, build, route, concat, via, tour, steep, at, smooth, sky, station, bearing, sun, sunny, progress, deadline, newDay, feed, runsOf, norm };
+const api = { LEVELS, PACE, dist, key, length, terrain, parse, statusOf, title, project, nearestOn, build, route, concat, via, tour, steep, at, smooth, sky, station, bearing, sun, sunny, progress, deadline, lastLift, newDay, feed, runsOf, norm };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
