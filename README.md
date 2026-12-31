@@ -15,4 +15,4 @@ Pistebuddy voor de Aletsch Arena: 3D-kaart, routes, liftstatus, weer, zon en sch
 
 ## Bronnen
 
-Pistes, liften en plekken © OpenStreetMap-bijdragers (ODbL). Kaartlagen © swisstopo. Liftstatus, sneeuw en lawinegraad via LiftRadar (SLF). Weer: Open-Meteo. Hoogtes: AWS Terrain Tiles (Mapzen). Leaflet (BSD-2), MapLibre (BSD-3) en Barlow (OFL), zie `docs/vendor`.
+Pistes, liften en plekken © OpenStreetMap-bijdragers (ODbL). Kaartlagen © swisstopo. Liftstatus, sneeuw en lawinegraad via LiftRadar (SLF). Weer: Open-Meteo. Zon en mist nu: Open-Meteo (EUMETSAT) en MeteoSchweiz, meetstation Eggishorn. Hoogtes: AWS Terrain Tiles (Mapzen). Leaflet (BSD-2), MapLibre (BSD-3) en Barlow (OFL), zie `docs/vendor`.

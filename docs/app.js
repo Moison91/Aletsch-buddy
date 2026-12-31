@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const C = window.Core, $ = i => document.getElementById(i);
-const VERSIE = 15;
+const VERSIE = 16;
 const BOX = [46.353, 7.995, 46.447, 8.145], MID = [46.405, 8.075], TEST = [46.42137, 8.09037];
 const COL = { novice: '#1f8a4c', easy: '#1769c9', intermediate: '#d62b22', advanced: '#14181d', '': '#6b7480' };
 const col = f => f.geel ? '#e09a00' : COL[f.grade], lvl = f => LVL[f.grade] + (f.geel ? ', gele route' : '');
@@ -186,7 +186,7 @@ function compass() {
 $('gps').onclick = () => gpsOn();
 function test() { gpsOff(); demo = true; follow = false; setMe(TEST); home(); fold(true); center(TEST, 14); }
 addEventListener('pagehide', () => save('ak10day', day));
-document.addEventListener('visibilitychange', () => { if (document.hidden) save('ak10day', day); else { if (wake) keepOn(); status(); check(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) save('ak10day', day); else { if (wake) keepOn(); status(); skyNow(); check(); } });
 
 /* ---------- paneel ---------- */
 const TABS = [['route', 'route', 'Route'], ['liften', 'lift', 'Liften'], ['weer', 'snow', 'Weer'], ['dag', 'day', 'Mijn dag'], ['sos', 'sos', 'SOS']];
@@ -224,8 +224,8 @@ function home() {
   const near = me && me.z != null ? F.filter(f => f.kind === 'lift' && stat(f) !== 'closed').map(f => [f, Math.min(...(f.both ? f.stops : f.stops.slice(0, -1)).map(i => C.dist(me.p, f.c[i])))]).sort((a, b) => a[1] - b[1])[0] : null;
   show(btn('find keep', 'find', 'Waar wil je heen?', () => search()),
     h('div', { class: 'cols keep' }, btn('alt', 'home', set.home ? 'Naar huis' : 'Mijn huis', () => set.home ? go(homeSpot()) : search('dorp', true)), btn('alt', 'eat', 'Eten', () => search('eten')), btn('alt', 'pal', 'Vrienden', friends)),
-    h('div', { class: 'cols' }, btn('alt', 'loop', 'Rondje', loopTab), btn('alt', 'sun', 'Zon', sunTab)),
-    liveLine(),
+    h('div', { class: 'cols' }, btn('alt', 'loop', 'Rondje', loopTab), btn('alt', 'sun', 'Zon en mist', sunTab)),
+    skyLine(), liveLine(),
     near && row(disc(near[0]), C.title(near[0]), ['Dichtstbijzijnde lift, ' + km(near[1]) + ', ', word(near[0])], () => go(near[0])),
     !me && h('div', { class: 'note' }, F.length ? 'Zet je locatie aan voor routes vanaf waar je staat. Nog niet op de piste? Oefen dan met een testpositie.' : 'Pistes worden geladen…', h('div', { class: 'cols' }, btn('alt', 'gps', 'Locatie aan', () => gpsOn()), btn('alt', 'play', 'Oefenen', test))),
     me && me.z == null && h('div', { class: 'note' }, 'Je bent nog buiten het skigebied.', h('div', { class: 'cols' }, btn('alt', 'play', 'Oefenen met testpositie', test))),
@@ -403,7 +403,7 @@ function data3() {
   if (!V) return;
   V.data({ rustig: !!(R && R.r), extra: R && R.r ? routePins().map(({ x, p }) => ({ p, i: x.mode === 'lift' ? 'l|' + C.title(x.f) : 'p|' + x.f.grade + '|' + (x.f.refs.join('/') || '•') })) : null,
     pistes: F.filter(f => f.kind === 'piste').map(f => ({ id: f.id, c: f.c, w: f.refs.length || f.name ? 1 : .65, geel: f.geel, grade: f.grade, refs: f.refs, dicht: stat(f) === 'closed' })), lifts: F.filter(f => f.kind === 'lift').map(f => ({ id: f.id, c: f.c, st: stat(f), t: liftIcon(f) })), eten: F.filter(f => f.kind === 'eten' && ele(f.c[0]) > 1750).map(f => ({ id: f.id, p: f.c[0] })),
-    names: [...villages().map(f => ({ k: 'd', t: f.name, p: f.c[0] })), ...F.filter(f => STATION[f.name]).map(f => ({ k: 'S', t: STATION[f.name], p: peakOf(f), id: f.id })), ...tops.map(([t, z, a, b]) => ({ k: 't', t, z, p: [a, b] })), { k: 'g', t: 'Grosser Aletschgletscher', p: [46.437, 8.068] }] });
+    names: [...villages().map(f => ({ k: 'd', t: f.name, z: skyAt(f.name), p: f.c[0] })), ...F.filter(f => STATION[f.name]).map(f => ({ k: 'S', t: STATION[f.name], z: skyAt(STATION[f.name]), p: peakOf(f), id: f.id })), ...tops.map(([t, z, a, b]) => ({ k: 't', t, z, p: [a, b] })), { k: 'g', t: 'Grosser Aletschgletscher', p: [46.437, 8.068] }] });
 }
 let opening = null;
 function open3() {
@@ -449,6 +449,37 @@ map.createPane('shade').style.zIndex = 250;
 function sunOff() { if (shadeL) shadeL.remove(); shadeL = null; shadeUrl = null; if (V) V.shade(null); }
 const lit = (f, t) => { const s = C.sun(t, MID), n = f.c.length > 1 ? 7 : 1, m = C.length(f.c); let k = 0; for (let i = 0; i < n; i++) k += C.sunny(n > 1 ? C.at(f.c, m * (i + .5) / n) : f.c[0], s, ele, far); return k / n; };
 function until(f, t) { for (let x = t; x < t + 432e5; x += 6e5) if (lit(f, x) < .5) return x; return null; }
+/* ---------- zon of grijs, nu ---------- */
+const CAM = 'https://www.feratel.com/en/webcams/switzerland/';
+const PLACES = [['Riederalp', 46.380, 8.027, CAM + 'vallais/riederalp-moosfluh-bergstation-4182', 'Moosfluh'], ['Bettmeralp', 46.396, 8.055, CAM + 'vallais/bettmeralp-wurzenbord-4120', 'Wurzenbord'], ['Bettmerhorn', 46.408, 8.078, 'https://www.aletscharena.ch/hier-jetzt/live/webcams', 'alle camera’s'], ['Fiescheralp', 46.411, 8.103, CAM + 'vallais/fiescheralp-fiesch-4181', 'Fiescheralp'], ['Eggishorn', 46.4265, 8.0927, CAM + 'fiesch-aletsch-arena.html', 'Eggishorn']];
+const SKY = { zon: ['Waarschijnlijk zonnig', 'sun', '#f5b700'], half: ['Wisselend of onduidelijk', 'cloud', '#8a96a3'], grijs: ['Waarschijnlijk bewolkt of mist', 'fog', '#5c6875'], laag: ['Zon te laag om te meten', 'cloud', '#8a96a3'], '': ['Nu niet bekend', 'cloud', '#8a96a3'] };
+let air2 = load('ak10sky'), skyBusy = 0;
+function skyOf(n) { // meetstation gaat voor satelliet
+  const i = PLACES.findIndex(x => x[0] === n), d = air2 && air2.d && air2.d[i]; if (i < 0) return { k: '' }; const s = d ? C.sky(...d) : { k: '' };
+  const e = n === 'Eggishorn' && air2 && air2.e && Date.now() - air2.e.at < 54e5 && C.sun(air2.e.at, MID).alt > 6 ? air2.e : null;
+  return e && e.sun != null ? { ...s, at: e.at, e, k: e.sun >= 7 ? 'zon' : e.sun <= 2 ? 'grijs' : 'half' } : s;
+}
+const skyAt = n => skyOf(n).k;
+async function skyNow(force) {
+  if (!force && Date.now() - skyBusy < 6e5) return; skyBusy = Date.now(); const old = air2 || {};
+  const [d, e] = await Promise.all([
+    json('https://satellite-api.open-meteo.com/v1/archive?latitude=' + PLACES.map(x => x[1]) + '&longitude=' + PLACES.map(x => x[2]) + '&hourly=shortwave_radiation_instant,terrestrial_radiation_instant&models=satellite_radiation_seamless&temporal_resolution=native&past_days=0&forecast_days=1&timezone=Europe%2FZurich&timeformat=unixtime').then(a => a.length === PLACES.length ? a.map(({ hourly: q }) => { let i = q.time.length - 1; while (i > 0 && q.shortwave_radiation_instant[i] == null) i--; const s = Math.max(0, i - 7); return [q.time, q.shortwave_radiation_instant, q.terrestrial_radiation_instant].map(x => x.slice(s, i + 1)); }) : null).catch(() => null),
+    fetch('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/egh/ogd-smn_egh_t_now.csv', { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').then(t => t ? C.station(t) : null).catch(() => null)]);
+  if (!d && !e) skyBusy = Date.now() - 5e5; else { air2 = { d: d || old.d, e: e || old.e }; save('ak10sky', air2); }
+  data3(); if (view === 'zon') { const x = $('nu'); if (x) x.replaceWith(skyList()); } else if (tab === 'route' && !view && !R) home();
+}
+const nearPlace = () => { if (!me || me.z == null) return null; const a = PLACES.map(x => [x[0], C.dist(me.p, [x[1], x[2]])]).sort((a, b) => a[1] - b[1])[0]; return a[1] < 2500 ? a[0] : null; };
+function skyLine() { // één regel op het startscherm; opvallend als het verderop zonniger is
+  const a = PLACES.map(x => [x[0], skyOf(x[0])]).filter(x => ['zon', 'half', 'grijs'].includes(x[1].k)); if (!a.length) return null;
+  const by = k => a.filter(x => x[1].k === k).map(x => x[0]), here = nearPlace(), z = by('zon'), g = by('grijs'), tip = here && g.includes(here) && z.length;
+  return h('button', { class: 'live' + (tip ? ' z keep' : ''), type: 'button', onclick: sunTab }, h('b', null, tip ? 'Hier grijs, maar waarschijnlijk zon bij ' + z.join(' en ') : z.length ? 'Nu zon: ' + z.join(', ') : g.length === a.length ? 'Overal bewolkt of mist' : 'Nergens duidelijk zonnig'), h('small', null, (g.length && !tip && g.length < a.length ? 'Grijs: ' + g.join(', ') + '. ' : '') + 'Stand van ' + clock(Math.min(...a.map(x => x[1].at))) + '. Tik voor de livecamera’s.'));
+}
+function skyList() {
+  const s = C.sun(Date.now(), MID), e = skyOf('Eggishorn').e;
+  return h('div', { id: 'nu' }, ...PLACES.map(([n, la, lo, url, cam]) => { const x = skyOf(n), [t, i, c] = SKY[x.k], dark = x.k === 'zon' && !C.sunny([la, lo], s, ele, far);
+    return h('div', { class: 'row' }, h('span', { class: 'disc', style: 'background:' + c + ';color:' + (x.k === 'zon' ? '#14181d' : '#fff') }, ico(i)), h('div', { style: 'flex:1' }, h('b', null, n), h('small', null, x.e ? x.e.sun + ' van de laatste 10 minuten zon gemeten' + (x.e.t != null ? ', ' + Math.round(x.e.t) + '°' : '') + (x.e.gust != null ? ', windstoten ' + Math.round(x.e.gust) + ' km/u' : '') : (dark ? 'Waarschijnlijk helder, wel in de bergschaduw' : t) + (x.trend > 0 ? ', klaart op' : x.trend < 0 ? ', trekt dicht' : '')), x.at && x.k ? h('small', null, 'Stand van ' + clock(x.at)) : null), h('a', { class: 'alt cam', href: url, target: '_blank', rel: 'noopener', 'aria-label': 'Livecamera bij ' + n + ' (' + cam + ')' }, 'Camera')); }),
+    h('p', { class: 'note' }, 'Dit is een schatting met de satelliet, tot een half uur oud. Mist kan heel plaatselijk zijn en snel veranderen. Kijk bij twijfel op de camera.' + (e ? ' Eggishorn is echt gemeten.' : '')), h('small', null, 'Bron: Open-Meteo (EUMETSAT) en MeteoSchweiz.'));
+}
 function sunTab() {
   tab = 'route'; view = 'zon'; fold(false); const d0 = midnight(), now = (Date.now() - d0) / 6e4; if (sunT == null) sunT = now > 480 && now < 1020 ? Math.round(now / 10) * 10 : 720;
   const out = h('div'), lab = h('b', { style: 'font-size:20px' }); let tm;
@@ -460,7 +491,7 @@ function sunTab() {
     out.replaceChildren(h('h2', null, 'Eten in de zon'), ...(eat.length ? eat.slice(0, 12).map(([f, e]) => row(disc(f), f.name, (e ? 'Zon tot ongeveer ' + clock(e) : 'Zon') + (near(f) ? ', ' + km(near(f)) : ''), () => { info(f); center(f.c[0], 15); })) : [h('small', null, 'Op dit tijdstip ligt alles in de schaduw.')]),
       h('h2', null, 'Pistes in de zon'), ...(p.length ? p.slice(0, 20).map(x => row(disc(x.f), C.title(x.f), Math.round(x.z / x.m * 100) + '% in de zon, ' + LVL[x.f.grade], () => { info(x.f); fit(x.f.c); })) : [h('small', null, 'Geen.')]));
   };
-  show(head('Zon en schaduw', 'Vandaag, gerekend met de bergen eromheen. Wolken tellen niet mee.', () => { view = null; R ? plan() : home(); }), h('div', { class: 'head keep', style: 'margin:0' }, lab), h('div', { class: 'keep' }, h('input', { type: 'range', id: 'zon', min: 420, max: 1080, step: 10, value: sunT, 'aria-label': 'Tijdstip', oninput: e => { sunT = +e.target.value; upd(); } })), out); upd(); follow = false; fit(ALL);
+  show(head('Zon en mist', null, () => { view = null; R ? plan() : home(); }), h('h2', { style: 'margin-top:0' }, 'Nu'), skyList(), h('h2', null, 'Bergschaduw vandaag'), h('small', null, 'Berekend met de bergen eromheen. Wolken en mist tellen hier niet mee.'), h('div', { class: 'head keep', style: 'margin:0' }, lab), h('div', { class: 'keep' }, h('input', { type: 'range', id: 'zon', min: 420, max: 1080, step: 10, value: sunT, 'aria-label': 'Tijdstip', oninput: e => { sunT = +e.target.value; upd(); } })), out); upd(); follow = false; fit(ALL); skyNow();
 }
 
 /* ---------- vrienden ---------- */
@@ -625,7 +656,7 @@ async function start() {
   await area(); if (F.length && !me) fitAll(); const x = readLink(location.hash);
   if (x) { history.replaceState(null, '', location.pathname); info(spot(x.p, x.name)); center(x.p, 15); say(x.name + ' stond hier om ' + clock(x.t) + '.'); } else resume();
   open3().catch(() => {});
-  status(); setInterval(() => { if (!document.hidden) { status(); check(); } }, 6e4);
+  status(); skyNow(); setInterval(() => { if (!document.hidden) { status(); skyNow(); check(); } }, 6e4);
 }
 addEventListener('hashchange', () => { const x = readLink(location.hash); if (x) { history.replaceState(null, '', location.pathname); info(spot(x.p, x.name)); center(x.p, 15); } });
 start();

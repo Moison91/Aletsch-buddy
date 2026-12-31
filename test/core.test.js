@@ -72,3 +72,10 @@ test('gele dalroutes krijgen hun status', () => {
   const f = C.parse([{ type: 'way', id: 1, tags: { 'piste:type': 'downhill', 'piste:name': 'Abfahrtsroute Lax ab Galvera Tal', 'piste:ref': '79' }, geometry: [{ lat: 46.41, lon: 8.1 }, { lat: 46.4, lon: 8.11 }] }])[0];
   A.equal(f.geel, true); A.equal(C.statusOf(f, { at: 1000, lifts: [], slopes: [{ name: 'Abfahrt Lax ab Galvera Tal', status: 'closed' }] }, 2000), 'closed');
 });
+test('zon of grijs volgens satelliet en meetstation', () => {
+  const t = [...Array(8).keys()].map(i => i * 600), top = Array(8).fill(500), now = 4200e3, k = (...g) => C.sky(t, g, top, now);
+  A.equal(k(50, 50, 60, 80, 90, 200, 300, 350).k, 'zon'); A.equal(k(50, 50, 60, 80, 90, 200, 300, 350).trend, 1); A.equal(k(350, 350, 350, 350, 350, 90, 90, 80).k, 'grijs');
+  A.equal(C.sky(t, Array(8).fill(400), top, now + 6e6).k, ''); A.equal(C.sky(t, Array(8).fill(40), Array(8).fill(60), now).k, 'laag'); A.equal(k(1, 1, 1, 1, 1, 1, null, null).at, 3000e3);
+  const c = 'station_abbr;reference_timestamp;tre200s0;ure200s0;fu3010z1;sre000z0\r\nEGH;31.12.2026 15:00;-12.4;74.8;33.1;3\r\n', n = Date.UTC(2026, 11, 31, 15, 10);
+  A.deepEqual(C.station(c, n), { at: Date.UTC(2026, 11, 31, 15), sun: 3, t: -12.4, rh: 74.8, gust: 33.1 }); A.equal(C.station(c, n + 9e6), null);
+});

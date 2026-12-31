@@ -36,7 +36,8 @@ function label(id) {
     const S = k === 'L' ? 27 : 23; c.width = c.height = S * R; g.beginPath(); if (k === 'L') g.arc(S / 2 * R, S / 2 * R, (S / 2 - 1.5) * R, 0, 7); else g.roundRect(1.5 * R, 1.5 * R, (S - 3) * R, (S - 3) * R, 5 * R);
     g.fillStyle = k === 'e' ? '#fff' : LC[a]; g.fill(); g.lineWidth = 2 * R; g.strokeStyle = k === 'e' ? '#4a5460' : '#fff'; g.stroke(); const z = (S - 10) / 24 * R; g.translate(5 * R, 5 * R); g.scale(z, z); g.lineWidth = 2.4; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = k === 'e' ? '#14181d' : '#fff'; g.stroke(new Path2D(/d="([^"]+)"/.exec(icons[k === 'e' ? 'eat' : b])[1]));
   } else if (k === 'S' || k === 'd') { // naambordje met pootje
-    const big = k === 'd' ? 16 : 14; font(big); const w = g.measureText(a).width / R + 14, H = big + 9; c.width = w * R; c.height = (H + 6) * R; font(big); g.fillStyle = k === 'd' ? '#12305c' : '#1c7fc2'; g.beginPath(); g.roundRect(0, 0, w * R, H * R, 3 * R); g.fill(); g.beginPath(); g.moveTo((w / 2 - 5) * R, H * R); g.lineTo((w / 2 + 5) * R, H * R); g.lineTo(w / 2 * R, (H + 6) * R); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(a, w * R / 2, (H / 2 + .8) * R);
+    const big = k === 'd' ? 16 : 14; font(big); const sk = b === 'zon' || b === 'grijs', w = g.measureText(a).width / R + 14 + (sk ? 20 : 0), H = big + 9; c.width = w * R; c.height = (H + 6) * R; font(big); g.fillStyle = k === 'd' ? '#12305c' : '#1c7fc2'; g.beginPath(); g.roundRect(0, 0, w * R, H * R, 3 * R); g.fill(); g.beginPath(); g.moveTo((w / 2 - 5) * R, H * R); g.lineTo((w / 2 + 5) * R, H * R); g.lineTo(w / 2 * R, (H + 6) * R); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(a, (w + (sk ? 20 : 0)) * R / 2, (H / 2 + .8) * R);
+    if (sk) { const x = 14 * R, y = H / 2 * R; g.beginPath(); if (b === 'zon') { g.fillStyle = g.strokeStyle = '#ffd23c'; g.arc(x, y, 4 * R, 0, 7); g.fill(); g.lineWidth = 1.7 * R; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < 8; i++) { const h = i * Math.PI / 4; g.moveTo(x + Math.cos(h) * 6 * R, y + Math.sin(h) * 6 * R); g.lineTo(x + Math.cos(h) * 8 * R, y + Math.sin(h) * 8 * R); } g.stroke(); } else { g.fillStyle = '#cfd8e2'; for (const [dx, dy, r] of [[-4, 1.5, 3.5], [0, -1, 4.6], [4.5, 1.5, 3.5]]) { g.moveTo(x + dx * R, y + dy * R); g.arc(x + dx * R, y + dy * R, r * R, 0, 7); } g.rect(x - 4 * R, y, 8.5 * R, 5 * R); g.fill(); } }
   } else if (k === 'l') { // lift op je route
     font(15); const w = g.measureText(a).width / R + 16; c.width = w * R; c.height = 26 * R; font(15); g.beginPath(); g.roundRect(R, R, (w - 2) * R, 24 * R, 7 * R); g.fillStyle = '#14181d'; g.fill(); g.lineWidth = 2 * R; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(a, w * R / 2, 13.5 * R);
   } else if (k === 'p') {
@@ -91,7 +92,7 @@ raster('land', true), raster('land2', true),
         line('route0', 'route', { 'line-color': '#fff', 'line-width': 11 }), line('route', 'route', { 'line-color': '#c2005f', 'line-width': 6 }), line('weg', 'weg', { 'line-color': '#aab3bd', 'line-width': 6 }),
         { id: 'ring', type: 'fill', source: 'ring', paint: { 'fill-color': '#1769c9', 'fill-opacity': .14 } },
         line('raak', 'pist', { 'line-color': '#000', 'line-width': 26, 'line-opacity': 0 }), line('raakl', 'lift', { 'line-color': '#000', 'line-width': 22, 'line-opacity': 0 }),
-        { ...icon('pins', 'pins', { 'symbol-sort-key': ['get', 'n'] }), minzoom: 11.6 }, icon('names', 'names', { 'icon-anchor': 'bottom', 'symbol-sort-key': ['get', 'n'] }),
+        { ...icon('pins', 'pins', { 'symbol-sort-key': ['get', 'n'] }), minzoom: 11.6 }, icon('names', 'names', { 'icon-anchor': 'bottom', 'icon-padding': 0, 'symbol-sort-key': ['get', 'n'] }),
       ],
     },
   });
@@ -121,7 +122,7 @@ raster('land', true), raster('land2', true),
       set('pist', fc(pistes.map(f => ft(ln(C.smooth(f.c)), { id: f.id, w: f.w, c: f.geel ? '#e09a00' : COL[f.grade] || COL[''], dicht: f.dicht })))); set('lift', fc(lifts.map(f => ft(ln(f.c), { id: f.id, c: rustig ? '#4a5460' : LC[f.st] }))));
       for (const x of ['pistx', 'pist0', 'lift0']) map.setLayoutProperty(x, 'visibility', rustig ? 'none' : 'visible'); map.setPaintProperty('lift', 'line-opacity', rustig ? .3 : 1); map.setPaintProperty('pist', 'line-opacity', rustig ? .3 : 1);
       const seen = []; set('pins', extra ? fc(extra.map(x => ft(pt(x.p), { i: x.i, n: 0 }))) : fc([...lifts.filter(f => C.length(f.c) > 250).map(f => ft(pt(C.at(f.c, C.length(f.c) / 2)), { id: f.id, i: 'L|' + f.st + '|' + f.t, n: C.length(f.c) > 700 ? 0 : 3 })), ...eten.map(f => ft(pt(f.p), { id: f.id, i: 'e', n: 6 })), ...pistes.flatMap(f => { const p = f.c[f.c.length >> 1], t = f.refs.join('/'); if (!t || seen.some(q => q.t === t && C.dist(q.p, p) < 1500)) return []; seen.push({ t, p }); return [ft(pt(p), { id: f.id, i: 'p|' + f.grade + '|' + t, n: 1 })]; })]));
-      set('names', fc(names.map(x => ft(pt(x.p), { i: x.k + '|' + x.t + (x.z ? '|' + x.z : ''), n: x.k === 'd' ? 0 : x.k === 'S' ? 1 : 2, id: x.id || '' }))));
+      set('names', fc(names.map(x => ft(pt(x.p), { i: x.k + '|' + x.t + (x.z ? '|' + x.z : ''), n: x.z === 'zon' ? -1 : x.k === 'd' ? 0 : x.k === 'S' ? 1 : 2, id: x.id || '' }))));
     },
     route(l) { set('route', l ? ft(ln(l)) : none); }, track(g) { set('track', g ? fc(g.filter(x => x.length > 1).map(x => ft(ln(x)))) : none); },
     flat(v, now) { // platte kaart: zelfde kaart, recht van boven, wel draaibaar

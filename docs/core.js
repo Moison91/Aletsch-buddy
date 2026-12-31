@@ -372,6 +372,21 @@ function steep(c, ele) {
 function at(l, m) { for (let i = 1; i < l.length; i++) { const d = dist(l[i - 1], l[i]); if (m <= d || i === l.length - 1) { const t = d ? Math.min(1, m / d) : 0; return [l[i - 1][0] + t * (l[i][0] - l[i - 1][0]), l[i - 1][1] + t * (l[i][1] - l[i - 1][1])]; } m -= d; } return l[0]; }
 /* Hoekige lijnen vloeiend maken, alleen om te tekenen. */
 function smooth(c) { for (let k = 0; k < 2 && c.length > 2; k++) { const o = [c[0]]; for (let i = 0; i < c.length - 1; i++) { const a = c[i], b = c[i + 1]; if (i) o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25]); if (i < c.length - 2) o.push([a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } o.push(c[c.length - 1]); c = o; } return c; }
+/* Is het nu zonnig? Straling volgens de satelliet, gedeeld door wat er zonder dampkring zou zijn.
+   Grenzen geijkt op meetstation Eggishorn, december 2026: boven .6 scheen de zon er in ruim 80% van de gevallen, onder .3 in minder dan een kwart. */
+function sky(time, ghi, top, now = Date.now()) {
+  let i = ghi.length - 1; while (i >= 0 && ghi[i] == null) i--;
+  const none = { k: '', at: i < 0 ? 0 : time[i] * 1000 }; if (i < 0 || now - none.at > 54e5) return none;
+  if (top[i] < 200) return { ...none, k: 'laag' };
+  const q = j => j >= 0 && ghi[j] != null && top[j] >= 200 ? ghi[j] / top[j] : null, v = q(i), old = q(i - 6);
+  return { ...none, k: v >= .6 ? 'zon' : v < .3 ? 'grijs' : 'half', q: v, trend: old == null ? 0 : v - old > .2 ? 1 : v - old < -.2 ? -1 : 0 };
+}
+/* Laatste regel van het meetstation (MeteoSwiss, tijden in UTC). */
+function station(csv, now = Date.now()) {
+  const l = csv.trim().split(/\r?\n/), H = l[0].split(';'), get = n => { const x = c[H.indexOf(n)]; return x == null || x === '' || isNaN(x) ? null : +x; }; let c = l[l.length - 1].split(';');
+  const m = /(\d+)\.(\d+)\.(\d+) (\d+):(\d+)/.exec(c[1] || ''); if (!m) return null; const at = Date.UTC(m[3], m[2] - 1, m[1], m[4], m[5]);
+  return now - at > 54e5 ? null : { at, sun: get('sre000z0'), t: get('tre200s0'), rh: get('ure200s0'), gust: get('fu3010z1') };
+}
 function bearing(a, b) { return (Math.atan2((b[1] - a[1]) * Math.cos(a[0] * RAD), b[0] - a[0]) / RAD + 360) % 360; }
 
 /* Zonnestand in graden: hoogte boven de horizon en richting vanaf het noorden. */
@@ -441,6 +456,6 @@ function feed(day, g, z) {
 function closeRun(day) { if ((day.st.run || 0) >= 40) day.runs++; day.st.run = 0; }
 const runsOf = d => d.runs + (d.mode === 'ski' && (d.st?.run || 0) >= 40 ? 1 : 0);
 
-const api = { LEVELS, PACE, dist, key, length, terrain, parse, statusOf, title, project, nearestOn, build, route, concat, via, tour, steep, at, smooth, bearing, sun, sunny, progress, deadline, newDay, feed, runsOf, norm };
+const api = { LEVELS, PACE, dist, key, length, terrain, parse, statusOf, title, project, nearestOn, build, route, concat, via, tour, steep, at, smooth, sky, station, bearing, sun, sunny, progress, deadline, newDay, feed, runsOf, norm };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
