@@ -6,7 +6,7 @@ self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.o
   await c.addAll(APP.map(u => new Request(u, { cache: 'reload' })));
   await Promise.all(['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'data/relief.png'].map(u => c.add(u).catch(() => {}))); // mag missen
 })); });
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => { oud = k.some(x => /^ak\d+-/.test(x) && x !== VERSIE); return k; }).then(k => Promise.all(k.filter(x => x !== VERSIE && x !== TEGELS).map(x => caches.delete(x)))).then(() => clients.claim()).then(async () => { // open pagina's van een oudere versie meteen verversen
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => { oud = k.some(x => /^ak\d+-/.test(x) && x !== VERSIE); return k; }).then(k => Promise.all(k.filter(x => /^ak\d+-/.test(x) && x !== VERSIE && x !== TEGELS).map(x => caches.delete(x)))).then(() => clients.claim()).then(async () => { // open pagina's van een oudere versie meteen verversen
   if (oud) for (const c of await clients.matchAll({ type: 'window' })) c.navigate(c.url).catch(() => {});
 })));
 let n = 0, oud = false;
