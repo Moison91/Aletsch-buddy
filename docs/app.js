@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const C = window.Core, $ = i => document.getElementById(i);
-const VERSIE = 16;
+const VERSIE = 17;
 const BOX = [46.353, 7.995, 46.447, 8.145], MID = [46.405, 8.075], TEST = [46.42137, 8.09037];
 const COL = { novice: '#1f8a4c', easy: '#1769c9', intermediate: '#d62b22', advanced: '#14181d', '': '#6b7480' };
 const col = f => f.geel ? '#e09a00' : COL[f.grade], lvl = f => LVL[f.grade] + (f.geel ? ', gele route' : '');
@@ -466,9 +466,15 @@ async function skyNow(force) {
     json('https://satellite-api.open-meteo.com/v1/archive?latitude=' + PLACES.map(x => x[1]) + '&longitude=' + PLACES.map(x => x[2]) + '&hourly=shortwave_radiation_instant,terrestrial_radiation_instant&models=satellite_radiation_seamless&temporal_resolution=native&past_days=0&forecast_days=1&timezone=Europe%2FZurich&timeformat=unixtime').then(a => a.length === PLACES.length ? a.map(({ hourly: q }) => { let i = q.time.length - 1; while (i > 0 && q.shortwave_radiation_instant[i] == null) i--; const s = Math.max(0, i - 7); return [q.time, q.shortwave_radiation_instant, q.terrestrial_radiation_instant].map(x => x.slice(s, i + 1)); }) : null).catch(() => null),
     fetch('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/egh/ogd-smn_egh_t_now.csv', { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').then(t => t ? C.station(t) : null).catch(() => null)]);
   if (!d || !e) skyBusy = Date.now() - 51e4; if (d || e) { air2 = { d: d || old.d, e: e || old.e }; save('ak10sky', air2); }
-  data3(); if (view === 'zon') { const x = $('nu'); if (x) x.replaceWith(skyList()); } else if (tab === 'route' && !view && !R) home();
+  data3(); if (view === 'zon') { const x = $('nu'); if (x) x.replaceWith(skyList()); if ($('waarom')) $('waarom').textContent = skyWhy(); } else if (tab === 'route' && !view && !R) home();
 }
 const nearPlace = () => { if (!me || me.z == null) return null; const a = PLACES.map(x => [x[0], C.dist(me.p, [x[1], x[2]])]).sort((a, b) => a[1] - b[1])[0]; return a[1] < 2500 ? a[0] : null; };
+function skyWhy() { // korte uitleg bij de bordjes, ook als er niets te zien is
+  const k = PLACES.map(x => skyOf(x[0]).k); if (k.some(x => ['zon', 'half', 'grijs'].includes(x))) return 'Zonnetje of wolkje op de kaart: de stand van nu. De schuif toont alleen bergschaduw.';
+  let t = Date.now(); if (C.sun(t, MID).alt > 11) return 'Nu geen actuele stand. Controleer je internet; de app probeert het vanzelf opnieuw.';
+  while (C.sun(t, MID).alt < 9) t += 6e5; t += 15e5; const d = new Date(t).getDate() !== new Date().getDate();
+  return 'De zon staat nu te laag om te meten. Zonnetjes en wolkjes komen ' + (d ? 'morgen' : 'vandaag') + ' vanaf ongeveer ' + clock(Math.ceil(t / 6e5) * 6e5) + ' op de kaart.';
+}
 function skyLine() { // één regel op het startscherm; opvallend als het verderop zonniger is
   const a = PLACES.map(x => [x[0], skyOf(x[0])]).filter(x => ['zon', 'half', 'grijs'].includes(x[1].k)); if (!a.length) return null;
   const by = k => a.filter(x => x[1].k === k).map(x => x[0]), here = nearPlace(), z = by('zon'), g = by('grijs'), tip = here && g.includes(here) && z.length;
@@ -491,7 +497,7 @@ function sunTab() {
     out.replaceChildren(h('h2', null, 'Eten in de zon'), ...(eat.length ? eat.slice(0, 12).map(([f, e]) => row(disc(f), f.name, (e ? 'Zon tot ongeveer ' + clock(e) : 'Zon') + (near(f) ? ', ' + km(near(f)) : ''), () => { info(f); center(f.c[0], 15); })) : [h('small', null, 'Op dit tijdstip ligt alles in de schaduw.')]),
       h('h2', null, 'Pistes in de zon'), ...(p.length ? p.slice(0, 20).map(x => row(disc(x.f), C.title(x.f), Math.round(x.z / x.m * 100) + '% in de zon, ' + LVL[x.f.grade], () => { info(x.f); fit(x.f.c); })) : [h('small', null, 'Geen.')]));
   };
-  show(head('Zon en mist', null, () => { view = null; R ? plan() : home(); }), h('h2', { style: 'margin-top:0' }, 'Nu'), skyList(), h('h2', null, 'Bergschaduw vandaag'), h('small', null, 'Berekend met de bergen eromheen. Wolken en mist tellen hier niet mee.'), h('div', { class: 'head keep', style: 'margin:0' }, lab), h('div', { class: 'keep' }, h('input', { type: 'range', id: 'zon', min: 420, max: 1080, step: 10, value: sunT, 'aria-label': 'Tijdstip', oninput: e => { sunT = +e.target.value; upd(); } })), out); upd(); follow = false; fit(ALL); skyNow();
+  show(head('Zon en mist', null, () => { view = null; R ? plan() : home(); }), h('small', { class: 'keep', id: 'waarom', style: 'margin-bottom:8px' }, skyWhy()), h('h2', { style: 'margin-top:0' }, 'Nu'), skyList(), h('h2', null, 'Bergschaduw vandaag'), h('small', null, 'Berekend met de bergen eromheen. Wolken en mist tellen hier niet mee.'), h('div', { class: 'head keep', style: 'margin:0' }, lab), h('div', { class: 'keep' }, h('input', { type: 'range', id: 'zon', min: 420, max: 1080, step: 10, value: sunT, 'aria-label': 'Tijdstip', oninput: e => { sunT = +e.target.value; upd(); } })), out); upd(); follow = false; fit(ALL); skyNow();
 }
 
 /* ---------- vrienden ---------- */
