@@ -465,7 +465,7 @@ async function skyNow(force) {
   const [d, e] = await Promise.all([
     json('https://satellite-api.open-meteo.com/v1/archive?latitude=' + PLACES.map(x => x[1]) + '&longitude=' + PLACES.map(x => x[2]) + '&hourly=shortwave_radiation_instant,terrestrial_radiation_instant&models=satellite_radiation_seamless&temporal_resolution=native&past_days=0&forecast_days=1&timezone=Europe%2FZurich&timeformat=unixtime').then(a => a.length === PLACES.length ? a.map(({ hourly: q }) => { let i = q.time.length - 1; while (i > 0 && q.shortwave_radiation_instant[i] == null) i--; const s = Math.max(0, i - 7); return [q.time, q.shortwave_radiation_instant, q.terrestrial_radiation_instant].map(x => x.slice(s, i + 1)); }) : null).catch(() => null),
     fetch('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/egh/ogd-smn_egh_t_now.csv', { cache: 'no-cache' }).then(r => r.ok ? r.text() : '').then(t => t ? C.station(t) : null).catch(() => null)]);
-  if (!d && !e) skyBusy = Date.now() - 5e5; else { air2 = { d: d || old.d, e: e || old.e }; save('ak10sky', air2); }
+  if (!d || !e) skyBusy = Date.now() - 51e4; if (d || e) { air2 = { d: d || old.d, e: e || old.e }; save('ak10sky', air2); }
   data3(); if (view === 'zon') { const x = $('nu'); if (x) x.replaceWith(skyList()); } else if (tab === 'route' && !view && !R) home();
 }
 const nearPlace = () => { if (!me || me.z == null) return null; const a = PLACES.map(x => [x[0], C.dist(me.p, [x[1], x[2]])]).sort((a, b) => a[1] - b[1])[0]; return a[1] < 2500 ? a[0] : null; };
