@@ -71,7 +71,7 @@ async function open(el, o) {
         dem2: { type: 'raster-dem', tiles: ['relief://{z}/{x}/{y}'], tileSize: 256, encoding: 'terrarium', minzoom: 8, maxzoom: 13 },
         kaart: { type: 'raster', tiles: [o.winter], tileSize: 256, minzoom: 10, maxzoom: 16 }, foto: { type: 'raster', tiles: [o.foto], tileSize: 256, minzoom: 10, maxzoom: 17 },
         land: { type: 'image', url: o.land[0][0], coordinates: corners(o.land[0][1]) }, land2: { type: 'image', url: o.land[1][0], coordinates: corners(o.land[1][1]) }, huizen: { type: 'geojson', data: none },
-        shade: { type: 'image', url: CLEAR, coordinates: coords }, pist: { type: 'geojson', data: none }, lift: { type: 'geojson', data: none }, route: { type: 'geojson', data: none }, track: { type: 'geojson', data: none }, pins: { type: 'geojson', data: none }, names: { type: 'geojson', data: none },
+        shade: { type: 'image', url: CLEAR, coordinates: coords }, steil: { type: 'raster', tiles: [o.steil], tileSize: 256, minzoom: 10, maxzoom: 17 }, weg: { type: 'geojson', data: none }, ring: { type: 'geojson', data: none }, pist: { type: 'geojson', data: none }, lift: { type: 'geojson', data: none }, route: { type: 'geojson', data: none }, track: { type: 'geojson', data: none }, pins: { type: 'geojson', data: none }, names: { type: 'geojson', data: none },
       },
       terrain: { source: 'dem', exaggeration: 1.35 },
       sky: { 'sky-color': '#4f97d8', 'horizon-color': '#dcebf7', 'fog-color': '#dfeaf4', 'sky-horizon-blend': .7, 'horizon-fog-blend': .6, 'fog-ground-blend': .75 },
@@ -81,13 +81,15 @@ raster('land', true), raster('land2', true),
         raster('kaart', false), raster('foto', false),
         { id: 'reliëf', type: 'hillshade', source: 'dem2', paint: { 'hillshade-exaggeration': .12, 'hillshade-shadow-color': '#3f6590', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#7d9fc4', 'hillshade-illumination-direction': 200, 'hillshade-illumination-anchor': 'map' } },
         { id: 'shade', type: 'raster', source: 'shade', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
+        { id: 'steil', type: 'raster', source: 'steil', layout: { visibility: 'none' }, paint: { 'raster-opacity': .45 } },
         { id: 'huizen', type: 'fill-extrusion', source: 'huizen', minzoom: 12.8, paint: { 'fill-extrusion-color': '#9a6b4b', 'fill-extrusion-height': 11, 'fill-extrusion-vertical-gradient': true } },
         line('pistx', 'pist', { 'line-color': '#8a929c', 'line-width': W(1.2, 4) }, ['get', 'dicht']),
         line('pist0', 'pist', { 'line-color': '#fff', 'line-width': W(3.4, 9.5, ['get', 'w']) }, ['!', ['get', 'dicht']]),
         line('pist', 'pist', { 'line-color': ['get', 'c'], 'line-width': W(1.9, 6, ['get', 'w']) }, ['!', ['get', 'dicht']]),
         line('lift0', 'lift', { 'line-color': '#fff', 'line-width': W(3.4, 9.5) }), line('lift', 'lift', { 'line-color': ['get', 'c'], 'line-width': W(2.2, 6) }),
         line('track', 'track', { 'line-color': '#6a3fb5', 'line-width': 5 }),
-        line('route0', 'route', { 'line-color': '#fff', 'line-width': 11 }), line('route', 'route', { 'line-color': '#c2005f', 'line-width': 6 }),
+        line('route0', 'route', { 'line-color': '#fff', 'line-width': 11 }), line('route', 'route', { 'line-color': '#c2005f', 'line-width': 6 }), line('weg', 'weg', { 'line-color': '#aab3bd', 'line-width': 6 }),
+        { id: 'ring', type: 'fill', source: 'ring', paint: { 'fill-color': '#1769c9', 'fill-opacity': .14 } },
         line('raak', 'pist', { 'line-color': '#000', 'line-width': 26, 'line-opacity': 0 }), line('raakl', 'lift', { 'line-color': '#000', 'line-width': 22, 'line-opacity': 0 }),
         { ...icon('pins', 'pins', { 'symbol-sort-key': ['get', 'n'] }), minzoom: 11.6 }, icon('names', 'names', { 'icon-anchor': 'bottom', 'symbol-sort-key': ['get', 'n'] }),
       ],
@@ -98,12 +100,13 @@ raster('land', true), raster('land2', true),
   const set = (s, d) => map.getSource(s).setData(d), marks = {};
   const mark = (k, p, cls, html) => { if (!p) { if (marks[k]) marks[k].remove(); delete marks[k]; return; } if (!marks[k]) { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; marks[k] = new maplibregl.Marker({ element: e, anchor: k === 'goal' ? 'bottom-left' : 'center', opacityWhenCovered: k === 'goal' ? '0.5' : '1' }).setLngLat([p[1], p[0]]).addTo(map); } marks[k].setLngLat([p[1], p[0]]); };
   fetch('data/huizen.json').then(x => x.json()).then(a => set('huizen', fc(a.map(g => ft({ type: 'Polygon', coordinates: [g] }))))).catch(() => {});
-  let pick = false;
-  map.on('click', e => { const box = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], at = layers => map.queryRenderedFeatures(box, { layers }).find(x => x.properties.id), f = at(['names', 'pins']) || at(['raak', 'raakl']); if (f && !pick) o.onPick(f.properties.id); });
+  let pick = false, flat = false, flags = [], arrow = null; const HOME = { bearing: -26, pitch: 56 }, cam = () => flat ? { bearing: map.getBearing(), pitch: 0 } : HOME;
+  map.on('rotate', () => o.onTurn(flat ? map.getBearing() : 0));
+  map.on('click', e => { const box = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], at = layers => map.queryRenderedFeatures(box, { layers }).find(x => x.properties.id), f = at(['names', 'pins']) || at(['raak', 'raakl']); if (pick) return; if (f) o.onPick(f.properties.id); else if (flat) o.onTap([+e.lngLat.lat.toFixed(5), +e.lngLat.lng.toFixed(5)]); });
   let raf = 0, fitId = 0, bear = null; const stop = () => { if (!raf) return; cancelAnimationFrame(raf); raf = 0; pick = false; o.onFly(null); };
   for (const ev of ['mousedown', 'touchstart', 'wheel']) map.on(ev, stop);
   /* Eigen camerabeweging: easeTo houdt in MapLibre 5 de hoogte van het terrein niet bij, waardoor de camera in de berg belandt. */
-  const jump = to => { const q = to.center && maplibregl.LngLat.convert(to.center), z = q && (map.queryTerrainElevation(q) || (o.ele([q.lat, q.lng]) || 0) * 1.35); map.jumpTo(z ? { ...to, elevation: z } : to); };
+  const jump = to => { const q = to.center && maplibregl.LngLat.convert(to.center), z = q && !flat && (map.queryTerrainElevation(q) || (o.ele([q.lat, q.lng]) || 0) * 1.35); map.jumpTo(z ? { ...to, elevation: z } : to); };
   let gl = 0; const halt = () => { cancelAnimationFrame(gl); gl = 0; };
   const glide = (to, ms, linear, done) => {
     halt(); const c = map.getCenter(), a = { x: c.lng, y: c.lat, z: map.getZoom(), b: map.getBearing(), p: map.getPitch() }, q = maplibregl.LngLat.convert(to.center), x = q.lng, y = q.lat, z = to.zoom ?? a.z, p = to.pitch ?? a.p, b = to.bearing ?? a.b, t0 = performance.now(); if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
@@ -121,27 +124,39 @@ raster('land', true), raster('land2', true),
       set('names', fc(names.map(x => ft(pt(x.p), { i: x.k + '|' + x.t + (x.z ? '|' + x.z : ''), n: x.k === 'd' ? 0 : x.k === 'S' ? 1 : 2, id: x.id || '' }))));
     },
     route(l) { set('route', l ? ft(ln(l)) : none); }, track(g) { set('track', g ? fc(g.filter(x => x.length > 1).map(x => ft(ln(x)))) : none); },
+    flat(v, now) { // platte kaart: zelfde kaart, recht van boven, wel draaibaar
+      stop(); halt(); fitId++; bear = null; const c = map.getCenter(); flat = v; if (v) { const b = map.getBearing(); map.setTerrain(null); map.jumpTo({ pitch: 0, bearing: b }); map.setMaxPitch(0); } else { map.setMaxPitch(78); map.setTerrain({ source: 'dem', exaggeration: 1.35 }); }
+      map.setLayoutProperty('huizen', 'visibility', v ? 'none' : 'visible'); glide({ center: c, ...(v ? { bearing: 0, pitch: 0 } : HOME) }, now ? 0 : 600); o.onTurn(0);
+    },
+    north() { fitId++; glide({ center: map.getCenter(), bearing: 0 }, 400); },
+    steep(v) { map.setLayoutProperty('steil', 'visibility', v ? 'visible' : 'none'); },
+    gone(l) { set('weg', l && l.length > 1 ? ft(ln(l)) : none); },
+    flags(a) { for (const m of flags) m.remove(); flags = a.map(x => { const e = document.createElement('div'); e.innerHTML = '<div class="flag ' + x.cls + '">' + x.svg + '</div>'; e.title = x.title; e.addEventListener('click', y => { y.stopPropagation(); x.on(); }); return new maplibregl.Marker({ element: e, anchor: 'bottom-left', opacityWhenCovered: '0.5' }).setLngLat([x.p[1], x.p[0]]).addTo(map); }); },
+    aim(p, dir, acc) { // kijkrichting en onnauwkeurigheid
+      if (!p || dir == null) { if (arrow) arrow.remove(); arrow = null; } else { if (!arrow) { const e = document.createElement('div'); e.className = 'me aim'; e.innerHTML = '<svg viewBox="0 0 50 50"><path d="M25 2l8 13H17z"/></svg>'; arrow = new maplibregl.Marker({ element: e, rotationAlignment: 'map', pitchAlignment: 'map', opacityWhenCovered: '1' }).setLngLat([p[1], p[0]]).addTo(map); } arrow.setLngLat([p[1], p[0]]).setRotation(dir); }
+      set('ring', p && acc > 25 ? ft({ type: 'Polygon', coordinates: [[...Array(37).keys()].map(i => [p[1] + Math.sin(i / 18 * Math.PI) * acc / 111195 / Math.cos(p[0] * Math.PI / 180), p[0] + Math.cos(i / 18 * Math.PI) * acc / 111195])] }) : none);
+    },
     me(p, demo) { mark('me', p, 'me' + (demo ? ' demo' : ''), '<i></i>'); if (marks.me) marks.me.getElement().classList.toggle('demo', !!demo); }, goal(p) { mark('goal', p, '', '<div class="flag">' + o.flag + '</div>'); },
     base(k) { for (const x of ['kaart', 'foto']) map.setLayoutProperty(x, 'visibility', k === x ? 'visible' : 'none'); map.setPaintProperty('reliëf', 'hillshade-exaggeration', k === 'sneeuw' ? .12 : .25); for (const x of ['land', 'land2']) map.setLayoutProperty(x, 'visibility', k === 'sneeuw' ? 'visible' : 'none'); },
     shade(u) { map.setLayoutProperty('shade', 'visibility', u ? 'visible' : 'none'); if (u) map.getSource('shade').updateImage({ url: u, coordinates: coords }); },
     pad(p) { map.setPadding(p); },
     fit(c, pad) { halt(); // zoekt een stand waarin alles echt in beeld is, naast het paneel
-      stop(); bear = null; const was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }, w = el.clientWidth, H = el.clientHeight, n = Math.max(1, c.length / 40 | 0), pts = c.filter((_, i) => i % n === 0 || i === c.length - 1).map(p => [p[1], p[0]]);
+      stop(); bear = null; const at = cam(), was = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }, w = el.clientWidth, H = el.clientHeight, n = Math.max(1, c.length / 40 | 0), pts = c.filter((_, i) => i % n === 0 || i === c.length - 1).map(p => [p[1], p[0]]);
       const mid = k => (Math.min(...pts.map(p => p[k])) + Math.max(...pts.map(p => p[k]))) / 2, aw = Math.max(80, w - pad.left - pad.right), ah = Math.max(80, H - pad.top - pad.bottom), id = ++fitId;
-      map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); jump({ center: [mid(0), mid(1)], zoom: 12.5, bearing: -26, pitch: 56 });
+      map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); jump({ center: [mid(0), mid(1)], zoom: 12.5, ...at });
       const better = () => { // één stap dichterbij: afwijking in pixels omrekenen naar meters op de grond
         const q = pts.map(p => map.project(p)), xs = q.map(p => p.x), ys = q.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), z0 = map.getZoom(), c = map.getCenter();
         const z = Math.max(11, Math.min(15, z0 + Math.max(-.7, Math.min(.7, Math.log2(Math.min(aw / Math.max(20, x1 - x0), ah / Math.max(20, y1 - y0))))))), dx = (x0 + x1) / 2 - (pad.left + aw / 2), dy = (y0 + y1) / 2 - (pad.top + ah / 2);
-        const mpp = 78271.5 * Math.cos(c.lat * Math.PI / 180) / 2 ** z0, a = map.getBearing() * Math.PI / 180, X = dx * mpp, Y = -dy * mpp / Math.cos(56 * Math.PI / 180) * .8, E = X * Math.cos(a) + Y * Math.sin(a), N = Y * Math.cos(a) - X * Math.sin(a);
-        return { off: Math.hypot(dx, dy) + Math.abs(z - z0) * 100, to: { center: [c.lng + E / 111195 / Math.cos(c.lat * Math.PI / 180), c.lat + N / 111195], zoom: z, bearing: -26, pitch: 56 } };
+        const mpp = 78271.5 * Math.cos(c.lat * Math.PI / 180) / 2 ** z0, a = map.getBearing() * Math.PI / 180, X = dx * mpp, Y = -dy * mpp / (flat ? 1 : Math.cos(56 * Math.PI / 180) / .8), E = X * Math.cos(a) + Y * Math.sin(a), N = Y * Math.cos(a) - X * Math.sin(a);
+        return { off: Math.hypot(dx, dy) + Math.abs(z - z0) * 100, to: { center: [c.lng + E / 111195 / Math.cos(c.lat * Math.PI / 180), c.lat + N / 111195], zoom: z, ...at } };
       };
       for (let i = 0; i < 12; i++) jump(better().to);
-      const to = { center: map.getCenter(), zoom: map.getZoom(), bearing: -26, pitch: 56 }; jump(was); let left = 4;
+      const to = { center: map.getCenter(), zoom: map.getZoom(), ...at }; jump(was); let left = 4;
       const check = () => { if (id !== fitId || raf || left-- <= 0) return; const b2 = better(); if (b2.off > 14) { glide(b2.to, 250, false, check); } };
       glide(to, 800, false, () => setTimeout(check, 60));
     },
     look(p, zoom) { fitId++; if (!raf) glide({ center: [p[1], p[0]], ...(zoom ? { zoom } : {}) }, 700); },
-    follow(p, dir, ms) { fitId++; if (raf) return; bear = bear == null || dir == null ? dir ?? map.getBearing() : turn(bear, dir, .25); glide({ center: [p[1], p[0]], bearing: bear, pitch: 54, zoom: Math.max(14.3, Math.min(16, map.getZoom())) }, ms, true); },
+    follow(p, dir, ms) { fitId++; if (raf) return; bear = bear == null || dir == null ? dir ?? map.getBearing() : turn(bear, dir, .25); glide({ center: [p[1], p[0]], ...(flat ? {} : { bearing: bear, pitch: 54 }), zoom: Math.max(14.3, Math.min(16, map.getZoom())) }, ms, true); },
     fly(l, from = 0) { // camera zweeft achter een punt aan dat de lijn volgt
       stop(); halt(); fitId++; const M = C.length(l), v = M / Math.max(18, Math.min(75, M / 130)); let m = from >= M - 20 ? 0 : from, last = 0, dir = C.bearing(C.at(l, m), C.at(l, Math.min(M, m + 400))), zoom = map.getZoom(); pick = true;
       const run = t => { const dt = Math.min(.1, (t - (last || t)) / 1000); last = t; m = Math.min(M, m + v * dt); const p = C.at(l, m), q = C.at(l, Math.min(M, m + 350)); if (C.dist(p, q) > 40) dir = turn(dir, C.bearing(p, q), Math.min(1, dt * 1.1)); zoom += (14.5 - zoom) * Math.min(1, dt * 1.5);

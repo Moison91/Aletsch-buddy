@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const C = window.Core, $ = i => document.getElementById(i);
-const VERSIE = 14;
+const VERSIE = 15;
 const BOX = [46.353, 7.995, 46.447, 8.145], MID = [46.405, 8.075], TEST = [46.42137, 8.09037];
 const COL = { novice: '#1f8a4c', easy: '#1769c9', intermediate: '#d62b22', advanced: '#14181d', '': '#6b7480' };
 const col = f => f.geel ? '#e09a00' : COL[f.grade], lvl = f => LVL[f.grade] + (f.geel ? ', gele route' : '');
@@ -123,7 +123,8 @@ const VILLAGE = /^(Riederalp|Bettmeralp|Fiescheralp|Fiesch|Mörel|Betten)$/;
 const pinned = (t, r, p, z) => t.some(x => x.r && x.r[0] === r && C.dist(x.r[1], p) < (z > 15 ? 500 : 1500));
 map.on('moveend', pins); let wasThin = null; map.on('zoomend', () => { if (thin() !== wasThin) { wasThin = thin(); draw(); } });
 function drawRoute() {
-  if (V) { V.route(R && R.r ? R.r.line : null); V.goal(R ? R.goal.c[0] : null); }
+  if (V) { V.route(R && R.r ? R.r.line : null); V.goal(R ? R.goal.c[0] : null); V.gone(null);
+    V.flags([...(set.home ? [{ p: set.home.p, cls: 'home', svg: svg('home'), title: 'Thuis: ' + set.home.name, on: () => info(spot(set.home.p, set.home.name)) }] : []), ...pals.map(p => ({ p: p.p, cls: 'pal', svg: svg('pal'), title: p.name, on: () => info(spot(p.p, p.name)) }))]); }
   gRoute.clearLayers(); gMarks.clearLayers();
   if (R && R.r) { L.polyline(R.r.line, { renderer: rr, color: '#fff', weight: 11, interactive: false }).addTo(gRoute); L.polyline(R.r.line, { renderer: rr, color: '#c2005f', weight: 6, interactive: false }).addTo(gRoute); }
   R && (R.gone = null); gone();
@@ -132,13 +133,13 @@ function drawRoute() {
   for (const p of pals) flag(p.p, 'pal', 'pal', p.name, () => info(spot(p.p, p.name)));
   if (R) flag(R.goal.c[0], '', 'flag', 'Bestemming');
 }
-function gone() { if (!R || !R.r || !R.nav || !(R.at > 20)) return; const l = [R.r.line[0]]; let m = 0; for (let i = 1; i < R.r.line.length; i++) { m += C.dist(R.r.line[i - 1], R.r.line[i]); if (m >= R.at) break; l.push(R.r.line[i]); } l.push(C.at(R.r.line, R.at)); if (R.gone) R.gone.setLatLngs(l); else R.gone = L.polyline(l, { renderer: rr, color: '#aab3bd', weight: 6, interactive: false }).addTo(gRoute); }
+function gone() { if (!R || !R.r || !R.nav || !(R.at > 20)) return; const l = [R.r.line[0]]; let m = 0; for (let i = 1; i < R.r.line.length; i++) { m += C.dist(R.r.line[i - 1], R.r.line[i]); if (m >= R.at) break; l.push(R.r.line[i]); } l.push(C.at(R.r.line, R.at)); if (V) V.gone(l); if (R.gone) R.gone.setLatLngs(l); else R.gone = L.polyline(l, { renderer: rr, color: '#aab3bd', weight: 6, interactive: false }).addTo(gRoute); }
 const spot = (p, n = 'Punt op de kaart') => ({ id: 'p' + p.join(), kind: 'punt', name: n, refs: [], grade: '', c: [p] });
 map.on('click', e => { if (R && R.nav) return; info(spot([+e.latlng.lat.toFixed(5), +e.latlng.lng.toFixed(5)])); });
 map.on('dragstart', () => { follow = false; $('gps').classList.remove('on'); });
 let meMark = null, ring = null;
 function drawMe() {
-  if (V) V.me(me && me.z != null ? me.p : null, demo);
+  if (V) { const p = me && me.z != null ? me.p : null; V.me(p, demo); V.aim(p, demo ? null : heading, me && me.acc); }
   if (!me) { if (meMark) meMark.remove(); meMark = null; if (ring) ring.remove(); ring = null; return; }
   const dir = heading == null || demo ? '' : '<svg viewBox="0 0 50 50" style="transform:rotate(' + Math.round(heading) + 'deg)"><path d="M25 2l8 13H17z"/></svg>';
   const ic = L.divIcon({ className: '', iconSize: [26, 26], html: '<div class="me' + (demo ? ' demo' : '') + '">' + dir + '<i></i></div>' });
@@ -409,16 +410,21 @@ function open3() {
   if (V) return Promise.resolve(V); if (opening) return opening;
   $('map3').hidden = false; $('d3').classList.add('wait'); document.body.classList.add('in3');
   return opening = window.Drie.open($('map3'), {
-    box: SHADE, winter: BASE.winter[1], foto: BASE.foto[1], flag: svg('flag'), icons: ICON, land: LAND, ele, far: p => far(p),
+    box: SHADE, winter: BASE.winter[1], foto: BASE.foto[1], steil: W('ch.swisstopo.hangneigung-ueber_30') + 'png', flag: svg('flag'), icons: ICON, land: LAND, ele, far: p => far(p),
     onPick: id => { const f = F.find(x => x.id === id); if (f) info(f); }, onDrag: () => { follow = false; $('gps').classList.remove('on'); }, onFly: flying,
-  }).then(v => { V = v; $('map3').append(h('small', { class: 'bron' }, '© OpenStreetMap, swisstopo, Mapzen')); $('d3').setAttribute('aria-pressed', true); V.base(set.base3); data3(); drawRoute(); drawMe(); if (trackL) V.track(legs()); if (shadeUrl) V.shade(shadeUrl); R && R.r ? fit(R.r.line) : fitAll(); return v; })
-    .catch(e => { close3(); say(e.message === 'relief' || e.message === 'script' ? 'De 3D-kaart kon niet laden. Open hem één keer met bereik.' : 'Je telefoon kan de 3D-kaart nu niet tonen.'); throw e; })
+    onTap: p => { if (!(R && R.nav)) info(spot(p)); }, onTurn: b => { b = Math.abs(((b + 540) % 360) - 180) < 2 ? 0 : b; $('noord').hidden = !b; $('noord').firstChild.style.transform = 'rotate(' + -b + 'deg)'; },
+  }).then(v => { V = v; $('map3').append(h('small', { class: 'bron' }, '© OpenStreetMap, swisstopo, Mapzen')); if (set.plat) V.flat(true, true); $('d3').setAttribute('aria-pressed', !set.plat); V.base(set.base3); V.steep(set.steep); data3(); drawRoute(); drawMe(); if (trackL) V.track(legs()); if (shadeUrl) V.shade(shadeUrl); const c = map.getCenter(); R && R.r ? fit(R.r.line) : map.getZoom() >= 15 && ele([c.lat, c.lng]) != null ? V.look([c.lat, c.lng], 14.5) : fitAll(); return v; })
+    .catch(e => { close3(); if (!set.plat) say(e.message === 'relief' || e.message === 'script' ? 'De 3D-kaart kon niet laden. Open hem één keer met bereik.' : 'Je telefoon kan de 3D-kaart nu niet tonen.'); throw e; })
     .finally(() => { opening = null; $('d3').classList.remove('wait'); });
 }
-function close3() { if (V) V.remove(); V = null; flying(null); $('map3').hidden = true; $('map3').replaceChildren(); $('d3').setAttribute('aria-pressed', false); document.body.classList.remove('in3'); map.invalidateSize(); if (view === 'lagen') layersTab(); }
-$('d3').onclick = () => { set.plat = !!V; keep(); if (V) return close3(); open3().then(() => { if (!R && !view) fold(true); }).catch(() => {}); };
+function close3() { if (V) V.remove(); V = null; flying(null); $('map3').hidden = true; $('map3').replaceChildren(); $('noord').hidden = true; $('d3').setAttribute('aria-pressed', false); document.body.classList.remove('in3'); map.invalidateSize(); if (view === 'lagen') layersTab(); }
+function plat(v) { // wisselen tussen plat en 3D op dezelfde kaart
+  set.plat = v; keep(); if (!V) return; V.flat(v); $('d3').setAttribute('aria-pressed', !v); if (view === 'lagen') layersTab();
+}
+$('noord').innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2l4.500 10h-9z" fill="#e5372c"/><path d="M12 22l4.500-10h-9z" fill="#9aa4af"/></svg>'; $('noord').onclick = () => V && V.north();
+$('d3').onclick = () => { if (V) return plat(!set.plat); set.plat = false; keep(); open3().then(() => { if (!R && !view) fold(true); }).catch(() => {}); };
 let air = null;
-function flyOver(l) { stopPlay(); open3().then(v => { air = l; fold(true); v.fly(l); }).catch(() => {}); }
+function flyOver(l) { stopPlay(); (set.plat && !V && (set.plat = false), open3()).then(v => { if (set.plat) plat(false); air = l; fold(true); v.fly(l); }).catch(() => {}); }
 function stopFly() { if (V) V.stop(); }
 let airT = 0;
 function flying(m, end) { // kop tijdens de vlucht: waar vliegen we nu?
@@ -579,10 +585,11 @@ function layersTab() {
   tab = 'route'; view = 'lagen'; fold(false); const off = load('ak10off');
   const close = () => { view = null; R ? plan() : home(); };
   const key = [h('h2', null, 'Wat betekenen de kleuren?'), h('div', { class: 'key' }, [[LC.open, 'Lift open'], [LC.closed, 'Lift dicht'], [LC[''], 'Lift, status onbekend'], [COL.easy, 'Blauwe piste'], [COL.intermediate, 'Rode piste'], [COL.advanced, 'Zwarte piste'], ['#e09a00', 'Gele route: gemarkeerd, vaak niet geprepareerd of gecontroleerd'], ['#8a929c', 'Piste dicht']].map(([c, t]) => h('span', null, h('i', { style: 'background:' + c }), t))), h('small', null, 'Bij pistes in kleur is de status soms onbekend. Tik een piste aan om het te zien.')];
-  if (V) return show(head('3D-kaart', 'Schuif met één vinger. Draai, kantel en zoom met twee.', close), h('div', { class: 'chips' }, [['sneeuw', 'Pistekaart'], ['kaart', 'Topografisch'], ['foto', 'Luchtfoto']].map(([k, t]) => btn('', null, t, () => { set.base3 = k; keep(); V.base(k); layersTab(); }, { 'aria-pressed': String(set.base3 === k) }))), h('small', null, 'De pistekaart werkt zonder bereik. De luchtfoto is in de zomer gemaakt.'), key, btn('alt', 'layers', 'Terug naar de platte kaart', () => { set.plat = true; keep(); close3(); }, { style: 'width:100%;margin-top:10px' }));
+  const extra = [btn('alt', 'sos', set.steep ? 'Steile hellingen: aan' : 'Steile hellingen: uit', () => { set.steep = !set.steep; keep(); setBase(); if (V) V.steep(set.steep); layersTab(); }, { style: 'width:100%;margin-top:10px', 'aria-pressed': String(set.steep) }), h('small', { style: 'margin-top:4px' }, 'Kleurt hellingen vanaf 30°. Dit is geen lawinebericht.'),
+    h('h2', null, 'Zonder bereik'), h('small', null, 'Pistes, liften, routes en hoogtes werken altijd offline. De pistekaart en 3D ook. Alleen de topografische kaart moet je apart opslaan.'), btn('alt', null, dl ? 'Bezig met opslaan, tik om te stoppen' : off ? 'Opgeslagen, opnieuw controleren' : 'Topografische kaart opslaan', offline, { id: 'dl', style: 'width:100%;margin-top:8px' })];
+  if (V) return show(head(set.plat ? 'Kaart' : '3D-kaart', set.plat ? 'Schuif met één vinger. Draai en zoom met twee.' : 'Schuif met één vinger. Draai, kantel en zoom met twee.', close), h('div', { class: 'chips' }, [['sneeuw', 'Pistekaart'], ['kaart', 'Topografisch'], ['foto', 'Luchtfoto']].map(([k, t]) => btn('', null, t, () => { set.base3 = k; keep(); V.base(k); layersTab(); }, { 'aria-pressed': String(set.base3 === k) }))), h('small', null, 'De pistekaart werkt zonder bereik. De luchtfoto is in de zomer gemaakt.'), btn('alt', 'layers', set.plat ? 'Naar de 3D-kaart' : 'Naar de platte kaart', () => plat(!set.plat), { style: 'width:100%;margin-top:10px' }), key, ...extra);
   show(head('Kaart', null, close), h('div', { class: 'chips' }, Object.entries(BASE).map(([k, [t]]) => btn('', null, t, () => { set.kaart = k; keep(); setBase(); layersTab(); }, { 'aria-pressed': String(set.kaart === k) }))),
-    key, btn('alt', 'sos', set.steep ? 'Steile hellingen: aan' : 'Steile hellingen: uit', () => { set.steep = !set.steep; keep(); setBase(); layersTab(); }, { style: 'width:100%', 'aria-pressed': String(set.steep) }), h('small', { style: 'margin-top:4px' }, 'Kleurt hellingen vanaf 30°. Dit is geen lawinebericht.'),
-    h('h2', null, 'Zonder bereik'), h('small', null, 'Pistes, liften, routes en hoogtes werken altijd offline. De pistekaart en 3D ook. Alleen de topografische kaart moet je apart opslaan.'), btn('alt', null, dl ? 'Bezig met opslaan, tik om te stoppen' : off ? 'Opgeslagen, opnieuw controleren' : 'Topografische kaart opslaan', offline, { id: 'dl', style: 'width:100%;margin-top:8px' }));
+    key, ...extra);
 }
 $('layers').onclick = layersTab;
 
@@ -617,7 +624,7 @@ async function start() {
   tops = await json('data/toppen.json').catch(() => []);
   await area(); if (F.length && !me) fitAll(); const x = readLink(location.hash);
   if (x) { history.replaceState(null, '', location.pathname); info(spot(x.p, x.name)); center(x.p, 15); say(x.name + ' stond hier om ' + clock(x.t) + '.'); } else resume();
-  if (!set.plat) open3().catch(() => {});
+  open3().catch(() => {});
   status(); setInterval(() => { if (!document.hidden) { status(); check(); } }, 6e4);
 }
 addEventListener('hashchange', () => { const x = readLink(location.hash); if (x) { history.replaceState(null, '', location.pathname); info(spot(x.p, x.name)); center(x.p, 15); } });
