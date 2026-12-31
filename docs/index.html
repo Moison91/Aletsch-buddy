@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Aletsch Kompas</title>
+<meta name="description" content="Pistebuddy voor de Aletsch Arena: kaart, route, liftstatus, weer en dagstatistieken.">
+<meta name="theme-color" content="#14181d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aletsch">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+<div id="map3" hidden></div>
+<div id="top">
+  <div id="nav" hidden aria-live="polite"></div>
+  <div id="alert" hidden role="status"></div>
+</div>
+<div id="tools">
+  <button id="d3" aria-label="3D-kaart aan of uit" aria-pressed="false">3D</button>
+  <button id="layers" aria-label="Kaartlaag kiezen"></button>
+  <button id="gps" aria-label="Mijn locatie"></button>
+</div>
+<section id="sheet" aria-label="Paneel"><button id="fold" aria-label="Paneel in- of uitklappen"></button><div id="body"></div></section>
+<nav id="tabs"></nav>
+<script src="vendor/leaflet.js"></script>
+<script src="core.js"></script>
+<script src="drie.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

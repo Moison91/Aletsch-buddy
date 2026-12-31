@@ -1,0 +1,70 @@
+const test = require('node:test'), A = require('node:assert'), fs = require('fs'), path = require('path');
+const C = require('../docs/core.js');
+// denkbeeldig hellingvlak: noord = hoog, 100 m per 0.001°... 1112 m per 0.01° * 20 %
+const ele = p => 2000 + (p[0] - 46.4) * 111195 * .2;
+const way = (id, tags, g) => ({ type: 'way', id, tags, geometry: g.map(([lat, lon]) => ({ lat, lon })) });
+const W = [
+  way(1, { aerialway: 'chair_lift', name: 'Stoel' }, [[46.40, 8.05], [46.41, 8.05]]),
+  way(2, { 'piste:type': 'downhill', ref: '1', 'piste:difficulty': 'easy' }, [[46.41, 8.0502], [46.405, 8.052], [46.40, 8.0502]]),
+  way(3, { 'piste:type': 'downhill', ref: '2', 'piste:difficulty': 'advanced' }, [[46.41, 8.0502], [46.40, 8.06]]),
+  way(4, { 'piste:type': 'downhill', area: 'yes' }, [[46.41, 8.05], [46.41, 8.06], [46.40, 8.06], [46.41, 8.05]]),
+  way(5, { 'piste:type': 'downhill', ref: '9', 'piste:difficulty': 'easy' }, [[46.39, 8.07], [46.40, 8.07]]),
+  { type: 'node', id: 6, lat: 46.4001, lon: 8.0601, tags: { amenity: 'restaurant', name: 'Hut' } },
+];
+const F = C.parse(W, ele), by = r => F.find(f => f.refs[0] === r), lift = F.find(f => f.kind === 'lift'), hut = F.find(f => f.kind === 'eten');
+test('vlakken vallen weg en verkeerd getekende pistes worden omgedraaid', () => { A.equal(F.length, 5); A.ok(by('9').c[0][0] > by('9').c[1][0]); });
+test('pistes gaan alleen omlaag: terug naar boven kan alleen met de lift', () => {
+  const r = C.route(C.build(F, { ele }), [46.4001, 8.0502], { feature: hut });
+  A.deepEqual(r.steps.map(s => C.title(s.f || { kind: 'x', name: 'loop' })).filter(x => x !== 'loop'), ['Stoel', 'Piste 2']);
+});
+test('zwart uitgezet geeft geen zwarte route', () => { const r = C.route(C.build(F, { ele, skip: new Set(['advanced']) }), [46.4001, 8.0502], { feature: hut }); A.ok(r.why || !r.steps.some(s => s.f && s.f.grade === 'advanced')); });
+test('gesloten lift wordt niet gebruikt', () => { const r = C.route(C.build(F, { ele, closed: f => f === lift }), [46.4001, 8.0502], { feature: hut }); A.ok(r.why || !r.steps.some(s => s.mode === 'lift')); });
+test('te ver weg', () => A.equal(C.route(C.build(F, { ele }), [46.0, 8], { feature: lift }).why, 'ver'));
+test('voortgang loopt op en eindigt bij nul', () => {
+  const r = C.route(C.build(F, { ele }), [46.41, 8.0502], { feature: lift }); let at = null, prev = -1;
+  for (const p of r.line) { const g = C.progress(r, p, at); A.ok(g.at >= prev); prev = at = g.at; }
+  A.ok(C.progress(r, r.line.at(-1), at).left < 5); A.ok(r.steps.at(-1).e === r.m);
+});
+test('uiterste vertrektijd', () => {
+  const n = C.build(F, { ele }), r = C.route(n, [46.4001, 8.0502], { feature: hut }), T = 1e12, i = r.steps.find(s => s.mode === 'lift');
+  A.equal(C.deadline(r, T), T - (i.at + 600) * 1000); A.equal(C.deadline(C.route(n, [46.41, 8.0502], { feature: lift }), T), null);
+});
+test('status: oud is onbekend', () => { const l = { at: 1000, lifts: [{ name: 'stoel', status: 'closed' }], slopes: [] }; A.equal(C.statusOf(lift, l, 2000), 'closed'); A.equal(C.statusOf(lift, l, 2e9), ''); });
+test('dagteller: twee afdalingen, één lift, sprong en ruis tellen niet', () => {
+  let d = C.newDay(), t = 0; const go = (a, b, n, v) => { for (let i = 0; i <= n; i++) { const p = [a + (b - a) * i / n, 8.05]; C.feed(d, { lat: p[0], lon: p[1], acc: 8, speed: v, t: t += 3000 }, ele(p)); } };
+  go(46.41, 46.40, 60, 12); for (let i = 0; i < 50; i++) C.feed(d, { lat: 46.4 + (i % 2) * 2e-5, lon: 8.05, acc: 8, speed: 0, t: t += 3000 }, 2000); go(46.40, 46.41, 100, 3); go(46.41, 46.40, 60, 15);
+  C.feed(d, { lat: 46.5, lon: 8.05, acc: 5, speed: 99, t: t += 3000 }, 2000);
+  A.equal(C.runsOf(d), 2); A.equal(d.lifts, 1); A.ok(Math.abs(d.down - 445) < 15, d.down); A.ok(Math.abs(d.km - 2.22) < .15, d.km); A.equal(Math.round(d.top), 54);
+});
+test('hoogteraster van het echte gebied', () => {
+  const b = fs.readFileSync(path.join(__dirname, '../docs/data/hoogte.bin')), z = C.terrain(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  A.ok(z([46.4319, 8.0937]) > 2750); A.equal(z([47, 8]), null);
+});
+test('echte pistes: elke benoemde lift boven 1800 m is vanaf elke andere bereikbaar', () => {
+  const rd = n => fs.readFileSync(path.join(__dirname, '../docs/data', n)), b = rd('hoogte.bin'), z = C.terrain(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  const f = C.parse(JSON.parse(rd('gebied.json')).elements, z), n = C.build(f, { ele: z }), l = f.filter(x => x.kind === 'lift' && x.name && z(x.c[0]) > 1800 && !/Schräg|Prinz/.test(x.name));
+  A.ok(l.length > 20); for (const a of l) for (const c of l) if (a !== c) { const r = C.route(n, a.c.at(-1), { feature: c }); A.ok(!r.why, a.name + ' > ' + c.name); }
+});
+
+const rd = n => { const b = fs.readFileSync(path.join(__dirname, '../docs/data', n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+const near = C.terrain(rd('hoogte.bin')), far = C.terrain(rd('horizon.bin'), { s: 46.05, w: 7.5, dLat: .002, dLon: .003, rows: 326, cols: 384 });
+const REAL = C.parse(JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/data/gebied.json'))).elements, near), P0 = [46.4133, 8.1035];
+test('zonnestand: hoogste stand en richting kloppen in winter en zomer', () => {
+  const top = d => { let b = { alt: -9 }; for (let t = Date.parse(d + 'T09:00Z'); t < Date.parse(d + 'T15:00Z'); t += 6e4) { const s = C.sun(t, P0); if (s.alt > b.alt) b = { ...s, t }; } return b; };
+  const w = top('2026-12-21'), z = top('2026-06-21'); A.ok(Math.abs(w.alt - (90 - 46.413 - 23.436)) < .1, w.alt); A.ok(Math.abs(z.alt - (90 - 46.413 + 23.436)) < .1); A.ok(Math.abs(w.az - 180) < .5);
+  A.ok(Math.abs(w.t - Date.parse('2026-12-21T11:25:30Z')) < 3 * 6e4, new Date(w.t).toISOString()); // 12:00 - lengte/15 - tijdsvereffening
+});
+test('schaduw: middag zon op de zuidhelling, nacht donker, noordkant van een wand in de schaduw', () => {
+  const s = C.sun(Date.parse('2026-12-31T11:30Z'), P0); A.equal(C.sunny(P0, s, near, far), true); A.equal(C.sunny(P0, C.sun(Date.parse('2026-12-31T20:00Z'), P0), near, far), false);
+  const wall = q => q[0] < 46.41 && q[0] > 46.409 ? 3000 : 2000; A.equal(C.sunny([46.411, 8.1], { alt: 20, az: 180 }, wall, wall), false); A.equal(C.sunny([46.42, 8.1], { alt: 60, az: 180 }, wall, wall), true);
+});
+test('rondje blijft binnen de tijd, komt terug en sluit aan', () => {
+  const n = C.build(REAL, { ele: near }); for (const h of [1, 2, 4]) { const r = C.tour(n, P0, h * 3600, { point: P0 }); A.ok(!r.why, r.why); A.ok(r.sec <= h * 3600 + 1); A.ok(C.dist(r.line.at(-1), P0) < 5); A.ok(Math.abs(C.length(r.line) - r.m) < r.m * .01);
+    for (let i = 1; i < r.steps.length; i++) A.ok(Math.abs(r.steps[i].s - r.steps[i - 1].e) < 1); let at = 0; for (let m = 0; m < r.m; m += 40) { at = C.progress(r, C.at(r.line, m), at).at; A.ok(Math.abs(at - m) < 120, h + 'u ' + m + ' ' + at); } }
+});
+test('rondje mijdt uitgezette kleuren en dichte liften', () => { const n = C.build(REAL, { ele: near, skip: new Set(['advanced']), closed: f => f.name === 'Flesch' }), r = C.tour(n, P0, 7200, { point: P0 }); A.ok(!r.grades.has('advanced')); A.ok(!r.steps.some(s => s.f && s.f.name === 'Flesch')); });
+test('steilheid', () => { const x = C.steep([[46.41, 8.05], [46.4, 8.05]], ele); A.equal(x.avg, 20); A.equal(x.max, 20); });
+test('versienummer in app.js en sw.js is gelijk', () => {
+  const t = n => fs.readFileSync(path.join(__dirname, '../docs', n), 'utf8');
+  A.equal(/const VERSIE = (\d+)/.exec(t('app.js'))[1], /const VERSIE = 'ak(\d+)-/.exec(t('sw.js'))[1]);
+});
