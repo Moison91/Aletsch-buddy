@@ -1,6 +1,6 @@
 // Verhoog VERSIE bij elke nieuwe upload: dan halen telefoons de nieuwe bestanden op.
-const VERSIE = 'ak12-1', TEGELS = 'ak10-tegels', MAX = 3000;
-const APP = ['./', 'style.css', 'core.js', 'drie.js', 'app.js', 'data/gebied.json', 'data/hoogte.bin', 'data/horizon.bin', 'data/toppen.json', 'data/sneeuw.jpg',
+const VERSIE = 'ak13-1', TEGELS = 'ak10-tegels', MAX = 3000;
+const APP = ['./', 'style.css', 'core.js', 'drie.js', 'app.js', 'data/gebied.json', 'data/hoogte.bin', 'data/horizon.bin', 'data/toppen.json', 'data/land.jpg', 'data/land2.jpg', 'data/huizen.json',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/barlow-latin-500-normal.woff2', 'vendor/barlow-latin-700-normal.woff2', 'vendor/barlow-condensed-latin-700-normal.woff2'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(VERSIE).then(async c => {
   await c.addAll(APP.map(u => new Request(u, { cache: 'reload' })));

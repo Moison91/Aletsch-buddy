@@ -2,9 +2,10 @@
 (function () {
 'use strict';
 const C = window.Core, $ = i => document.getElementById(i);
-const VERSIE = 12;
+const VERSIE = 13;
 const BOX = [46.353, 7.995, 46.447, 8.145], MID = [46.405, 8.075], TEST = [46.42137, 8.09037];
 const COL = { novice: '#1f8a4c', easy: '#1769c9', intermediate: '#d62b22', advanced: '#14181d', '': '#6b7480' };
+const col = f => f.geel ? '#e09a00' : COL[f.grade], lvl = f => LVL[f.grade] + (f.geel ? ', gele route' : '');
 const LVL = { novice: 'oefenpiste', easy: 'blauw', intermediate: 'rood', advanced: 'zwart', '': 'niveau onbekend' };
 
 /* ---------- hulpjes ---------- */
@@ -19,6 +20,7 @@ function h(tag, attr, ...kids) {
   e.append(...kids.flat().filter(x => x != null && x !== false)); return e;
 }
 const ICON = {
+  gondel: '<path d="M2 6l20-3M12 4.500v5M6 9.500h12v7a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM6 14.500h12"/>', stoel: '<path d="M3 4h18M10 4v12M10 9H7v7h9v4M7 20h12"/>', sleep: '<path d="M3 4h18M13 4L11 17M6 17h10M8 21l9-2"/>',
   route: '<path d="M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM9 18h6a4 4 0 0 0 0-8H9a4 4 0 0 1 0-7h6"/>',
   lift: '<path d="M2 7l20-4M12 5v5M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM5 15h14M12 10v5"/>',
   snow: '<path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5"/>',
@@ -33,6 +35,8 @@ const ICON = {
   loop: '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"/>', cube: '<path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/>', fly: '<path d="M22 2L2 10l7 4 4 8zM22 2L9 14"/>',
   play: '<path d="M7 4l13 8-13 8z"/>', stop: '<path d="M6 6h12v12H6z"/>', screen: '<path d="M7 2h10v20H7zM11 18h2"/>',
 };
+const liftIcon = f => /chair/.test(f.type) ? 'stoel' : /gondola|cable|mixed|funic/.test(f.type) ? 'gondel' : 'sleep';
+const LC = { open: '#168a3a', closed: '#b3202a', '': '#4a5460' };
 const svg = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>';
 const ico = n => { const s = document.createElement('span'); s.innerHTML = svg(n); return s.firstChild; };
 const km = m => m < 950 ? (m < 100 ? Math.round(m / 5) * 5 : Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
@@ -59,20 +63,21 @@ const name = s => s.mode === 'walk' ? 'Stukje lopen' : C.title(s.f);
 function disc(f, mode) {
   const lift = f && f.kind === 'lift', walk = mode === 'walk';
   const t = walk || lift || !f || f.kind !== 'piste' ? '' : f.refs.join('/');
-  const d = h('span', { class: 'disc ' + (walk ? 'walk' : lift ? 'lift' : f.kind === 'piste' ? f.grade : f.kind) + (t.length > 3 ? ' long' : '') }, t);
-  if (!t) d.append(ico(walk ? 'walk' : lift ? 'lift' : f.kind === 'eten' ? 'eat' : f.kind === 'dorp' ? 'home' : 'route'));
+  const d = h('span', { class: 'disc ' + (walk ? 'walk' : lift ? 'lift' : f.kind === 'piste' ? f.geel ? 'geel' : f.grade : f.kind) + (t.length > 3 ? ' long' : '') }, t);
+  if (lift && !walk) d.style.cssText = 'color:#fff;border-color:#fff;background:' + LC[stat(f)];
+  if (!t) d.append(ico(walk ? 'walk' : lift ? liftIcon(f) : f.kind === 'eten' ? 'eat' : f.kind === 'dorp' ? 'home' : 'route'));
   return d;
 }
 const row = (d, t, sub, onclick) => h(onclick ? 'button' : 'div', { class: 'row', onclick, type: onclick && 'button' }, d, h('div', null, h('b', null, t), h('small', null, sub)));
 const head = (t, sub, close) => h('div', { class: 'head keep' }, h('div', null, h('h1', null, t), sub && h('small', null, sub)), close && btn('x', 'x', '', close, { 'aria-label': 'Sluiten' }));
 
 /* ---------- kaart ---------- */
-const map = L.map('map', { zoomControl: false, renderer: L.canvas({ tolerance: 14, padding: .3 }), maxZoom: 18, minZoom: 11 }).setView(MID, 13);
+const map = L.map('map', { zoomControl: false, zoomSnap: .5, renderer: L.canvas({ tolerance: 14, padding: .3 }), maxZoom: 18, minZoom: 11 }).setView(MID, 13);
 map.attributionControl.setPosition('topright').setPrefix(false);
 const W = l => 'https://wmts.geo.admin.ch/1.0.0/' + l + '/default/current/3857/{z}/{x}/{y}.';
-const SNOW = [[46.558860, 7.822265], [46.255847, 8.349609]];
+const LAND = [['data/land.jpg', [[46.55886, 7.822266], [46.255847, 8.349609]]], ['data/land2.jpg', [[46.468133, 7.954102], [46.346928, 8.195801]]]];
 const BASE = {
-  helder: ['Rustig', null, '© OpenStreetMap, Mapzen'],
+  helder: ['Pistekaart', null, '© OpenStreetMap, Mapzen'],
   winter: ['Topografisch', W('ch.swisstopo.pixelkarte-farbe-winter') + 'jpeg', '© swisstopo, OpenStreetMap'],
   foto: ['Luchtfoto', W('ch.swisstopo.swissimage') + 'jpeg', '© swisstopo, OpenStreetMap'],
   osm: ['OpenStreetMap', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© OpenStreetMap'],
@@ -82,7 +87,7 @@ map.createPane('snow').style.zIndex = 150;
 function setBase() {
   if (layerObjs.base) layerObjs.base.remove();
   const [, url, attribution] = BASE[set.kaart] || BASE.helder;
-  layerObjs.base = !url ? L.imageOverlay('data/sneeuw.jpg', SNOW, { attribution, interactive: false, pane: 'snow' }).addTo(map) : L.tileLayer(url, { attribution, maxZoom: 18, crossOrigin: true }).addTo(map).bringToBack();
+  layerObjs.base = !url ? L.layerGroup(LAND.map(([u, b]) => L.imageOverlay(u, b, { attribution, interactive: false, pane: 'snow' }))).addTo(map) : L.tileLayer(url, { attribution, maxZoom: 18, crossOrigin: true }).addTo(map).bringToBack();
   $('map').style.background = url ? '' : '#eef4f9'; pins();
   set.steep ? steepL.addTo(map) : steepL.remove();
 }
@@ -92,9 +97,9 @@ const icon = (html, size, anchor) => L.divIcon({ className: 'pin', html, iconSiz
 const thin = () => map.getZoom() < 13.5;
 function draw() {
   const W = thin() ? .5 : 1; gLines.clearLayers(); const busy = !!(R && R.r), tap = (l, f) => l.addTo(gLines).on('click', e => { L.DomEvent.stop(e); info(f); }), P = F.filter(f => f.kind === 'piste'), shut = f => stat(f) === 'closed';
-  if (!busy) for (const f of P) if (!shut(f)) L.polyline(f.c, { color: '#fff', weight: 9 * W, interactive: false }).addTo(gLines);
-  for (const f of F) if (f.kind === 'lift') tap(L.polyline(f.c, { color: '#3a434e', weight: busy ? 1 : 2, opacity: busy ? .35 : .9 }), f);
-  for (const f of P) if (!shut(f)) tap(L.polyline(f.c, { color: COL[f.grade], weight: busy ? 3 : 5.5 * W, opacity: busy ? .28 : 1 }), f); else if (!busy) tap(L.polyline(f.c, { color: '#8b939d', weight: 2.5, opacity: .7, dashArray: '2 7' }), f);
+  if (!busy) for (const f of P) if (!shut(f)) L.polyline(C.smooth(f.c), { color: '#fff', weight: 7.5 * W, interactive: false }).addTo(gLines);
+  for (const f of P) if (!shut(f)) tap(L.polyline(C.smooth(f.c), { color: col(f), weight: busy ? 2.5 : (f.refs.length || f.name ? 4.5 : 3) * W, opacity: busy ? .3 : 1 }), f); else if (!busy) tap(L.polyline(C.smooth(f.c), { color: '#8a929c', weight: 2.5 * W, opacity: .9 }), f);
+  for (const f of F) if (f.kind === 'lift') { if (!busy) L.polyline(f.c, { color: '#fff', weight: 7.5 * W, interactive: false }).addTo(gLines); tap(L.polyline(f.c, { color: busy ? '#4a5460' : LC[stat(f)], weight: busy ? 1.2 : 4.5 * W, opacity: busy ? .4 : 1 }), f); }
   pins(); drawRoute(); data3();
 }
 /* Labels in volgorde van belang; wat zou overlappen, blijft weg. */
@@ -103,14 +108,17 @@ function pins() {
   gPins.clearLayers(); const z = map.getZoom(), b = map.getBounds().pad(.1), taken = [];
   const free = (p, w, hh) => { if (!b.contains(p)) return false; const q = map.latLngToContainerPoint(p); if (taken.some(t => Math.abs(t[0] - q.x) < (t[2] + w) / 2 && Math.abs(t[1] - q.y) < (t[3] + hh) / 2)) return false; taken.push([q.x, q.y, w, hh]); return true; };
   const put = (p, html, w, hh, f, t) => { const m = L.marker(p, { icon: L.divIcon({ className: 'pin', html, iconSize: [w, hh] }), interactive: !!f, title: t || '', alt: t || '' }).addTo(gPins); if (f) m.on('click', () => info(f)); };
-  const text = (cls, t) => { const e = h('span', { class: 'lab ' + cls }, t); return e.outerHTML; }, name = (p, t, cls, f) => { const w = t.length * 7.5 + 10; if (free(p, w, 20)) put(p, text(cls, t), w, 20, f, t); };
+  const text = (cls, t) => { const e = h('span', { class: 'lab ' + cls }, t); return e.outerHTML; }, name = (p, t, cls, f) => { const w = t.length * 7.5 + 14; if (free(p, w, 20)) put(p, text(cls, t), w, 20, f, t); };
   if (R && R.r) { for (const { x, p } of routePins()) if (free(p, 34, 34)) put(p, disc(x.f, x.mode).outerHTML, 32, 32, null, C.title(x.f)); }
-  if (!BASE[set.kaart] || set.kaart === 'helder') { for (const f of F) if (f.kind === 'dorp' && VILLAGE.test(f.name)) name(f.c[0], f.name, 'dorp'); for (const [t, zz, la, lo] of tops) name([la, lo], '▲ ' + t, 'top'); }
+  if (!BASE[set.kaart] || set.kaart === 'helder') { for (const f of villages()) name(f.c[0], f.name, 'dorp'); if (z >= 12.5) for (const f of F) if (STATION[f.name]) name(peakOf(f), STATION[f.name], 'station', f); for (const [t, zz, la, lo] of tops) name([la, lo], '▲ ' + t, 'top'); }
   if (R && R.r) return;
+  if (z >= 12.5) for (const f of F) if (f.kind === 'lift' && C.length(f.c) > (z > 14 ? 150 : 600)) { const p = C.at(f.c, C.length(f.c) / 2); if (free(p, 32, 32)) put(p, disc(f).outerHTML, 28, 28, f, C.title(f)); }
   if (z >= 13) for (const f of F) { if (f.kind !== 'piste' || !f.refs.length || C.length(f.c) < (z > 14 ? 120 : 350)) continue; const p = C.at(f.c, C.length(f.c) / 2), r = f.refs.join('/'); if (!pinned(taken, r, p, z) && free(p, 32, 32)) { taken[taken.length - 1].r = [r, p]; put(p, disc(f).outerHTML, 28, 28, f, C.title(f)); } }
-  if (z >= 14) for (const f of F) if (f.kind === 'lift' && f.name && C.length(f.c) > 300) { const p = C.at(f.c, C.length(f.c) * .3); name(p, f.name.replace(/ - .*| ?-(?=[A-Z]).*/, m => m.length > 14 ? '' : m), 'lift ' + (stat(f) === 'closed' ? 'bad' : ''), f); }
   if (z >= 15) for (const f of F) if (f.kind === 'eten' && free(f.c[0], 26, 26)) put(f.c[0], '<div class="eat">' + svg('eat') + '</div>', 24, 24, f, f.name);
 }
+const STATION = { 'Hohfluh': 'Hohfluh', 'Gletscherbahn Moosfluh': 'Moosfluh', 'Bettmeralp - Bettmerhorn': 'Bettmerhorn', 'Fiescheralp - Eggishorn': 'Eggishorn', 'Flesch': 'Flesch', 'Talegga': 'Talegga', 'Heimatt': 'Heimatt', 'Bettmeralp-Schönbiel': 'Schönbiel', 'Wurzenbord': 'Wurzenbord', 'Blausee': 'Blausee', 'Riederfurka': 'Riederfurka' };
+const peakOf = f => (ele(f.c[0]) || 0) > (ele(f.c[f.c.length - 1]) || 0) ? f.c[0] : f.c[f.c.length - 1];
+const villages = () => { const n = new Set(); return F.filter(f => f.kind === 'dorp' && VILLAGE.test(f.name) && !n.has(f.name) && n.add(f.name)); };
 const VILLAGE = /^(Riederalp|Bettmeralp|Fiescheralp|Fiesch|Mörel|Betten)$/;
 const pinned = (t, r, p, z) => t.some(x => x.r && x.r[0] === r && C.dist(x.r[1], p) < (z > 15 ? 500 : 1500));
 map.on('moveend', pins); let wasThin = null; map.on('zoomend', () => { if (thin() !== wasThin) { wasThin = thin(); draw(); } });
@@ -138,6 +146,7 @@ function drawMe() {
   if (me.acc > 25) { if (!ring) ring = L.circle(me.p, { radius: me.acc, color: '#1769c9', weight: 1, fillOpacity: .1, interactive: false }).addTo(map); ring.setLatLng(me.p).setRadius(me.acc); } else if (ring) { ring.remove(); ring = null; }
 }
 const pad = () => innerWidth >= 760 ? { paddingTopLeft: [440, 60], paddingBottomRight: [90, 40] } : { paddingTopLeft: [40, 60 + $('top').offsetHeight], paddingBottomRight: [70, $('sheet').offsetHeight + 80] };
+const fitAll = () => { map.fitBounds(ALL, { ...pad(), ...(innerWidth < 760 && { paddingTopLeft: [8, 30 + $('top').offsetHeight], paddingBottomRight: [8, $('sheet').offsetHeight + 30] }) }); if (V) V.fit(ALL, innerWidth < 760 ? { ...pad3(), left: 6, right: 6 } : pad3()); };
 const fit = c => { map.fitBounds(c, { ...pad(), maxZoom: 16 }); if (V) V.fit(c.flat().length === c.length * 2 ? c : c.flat(), pad3()); };
 
 /* ---------- plaatsbepaling ---------- */
@@ -196,11 +205,16 @@ function home() {
   show(btn('find keep', 'find', 'Waar wil je heen?', () => search()),
     h('div', { class: 'cols keep' }, btn('alt', 'home', set.home ? 'Naar huis' : 'Mijn huis', () => set.home ? go(homeSpot()) : search('dorp', true)), btn('alt', 'eat', 'Eten', () => search('eten')), btn('alt', 'pal', 'Vrienden', friends)),
     h('div', { class: 'cols keep' }, btn('alt', 'loop', 'Rondje', loopTab), btn('alt', 'sun', 'Zon', sunTab)),
+    liveLine(),
     near && row(disc(near[0]), C.title(near[0]), ['Dichtstbijzijnde lift, ' + km(near[1]) + ', ', word(near[0])], () => go(near[0])),
     !me && h('div', { class: 'note' }, F.length ? 'Zet je locatie aan voor routes vanaf waar je staat. Nog niet op de piste? Oefen dan met een testpositie.' : 'Pistes worden geladen…', h('div', { class: 'cols' }, btn('alt', 'gps', 'Locatie aan', () => gpsOn()), btn('alt', 'play', 'Oefenen', test))),
     me && me.z == null && h('div', { class: 'note' }, 'Je bent nog buiten het skigebied.', h('div', { class: 'cols' }, btn('alt', 'play', 'Oefenen met testpositie', test))),
     demo && h('div', { class: 'note' }, 'Je oefent vanaf een testpositie bij Fiescheralp.', h('div', { class: 'cols' }, btn('alt', 'gps', 'Stop oefenen', () => { demo = false; me = null; stopPlay(); drawMe(); home(); }))),
     leave(), h('h2', null, 'Jouw instellingen'), levels(() => {}), settings());
+}
+function liveLine() { // wat is er nu dicht?
+  if (!live || !live.sum || !live.sum.lifts) return null; const old = !fresh(), shut = [...new Set(F.filter(f => f.kind === 'lift' && stat(f) === 'closed').map(f => STATION[f.name] || C.title(f)))];
+  return h('button', { class: 'live keep' + (old ? ' w' : ''), type: 'button', onclick: () => open('liften') }, h('b', null, live.sum.lifts.open + ' van ' + live.sum.lifts.total + ' liften open'), h('small', null, (old ? 'Oude stand, van ' : 'Stand van ') + clock(live.at) + (shut.length ? '. Dicht: ' + shut.join(', ') : '')));
 }
 const homeSpot = () => ({ ...spot(set.home.p, set.home.name), kind: 'punt' });
 function levels(after) {
@@ -256,7 +270,7 @@ function search(k = '', asHome = false) {
   show(head(asHome ? 'Waar slaap je?' : 'Waar wil je heen?', asHome ? 'Kies een dorp of lift. Of sluit dit en tik je huis op de kaart aan.' : null, () => { view = null; R ? plan() : home(); }), q, chips, list); fill();
 }
 const score = (f, n) => !n ? 0 : (C.norm(C.title(f)) === n || f.refs.some(x => C.norm(x) === n) ? 0 : C.norm(C.title(f)).startsWith(n) ? 1 : 2) + (f.kind === 'lift' ? 0 : .5);
-const sub = (f, d) => { const a = []; if (f.kind === 'piste') a.push(LVL[f.grade] + ', ' + (f.refs.length && f.name && f.name !== f.refs[0] ? f.name + ', ' : '')); if (f.kind === 'piste' || f.kind === 'lift') a.push(word(f)); else a.push(f.kind === 'eten' ? 'Eten en drinken' : 'Dorp'); if (d) a.push(', ' + km(d)); return a; };
+const sub = (f, d) => { const a = []; if (f.kind === 'piste') a.push(lvl(f) + ', ' + (f.refs.length && f.name && f.name !== f.refs[0] ? f.name + ', ' : '')); if (f.kind === 'piste' || f.kind === 'lift') a.push(word(f)); else a.push(f.kind === 'eten' ? 'Eten en drinken' : 'Dorp'); if (d) a.push(', ' + km(d)); return a; };
 function setHome(p, n) { set.home = { p, name: n }; alertSeen = {}; keep(); drawRoute(); view = null; home(); say('Thuis is nu ' + n + '.'); }
 
 function info(f) {
@@ -309,7 +323,7 @@ function plan() {
     !R.nav && h('div', { class: 'cols' }, btn('alt', 'fly', 'Vlieg erover in 3D', () => flyOver(r.line)), R.stops && btn('alt', 'loop', 'Ander rondje', () => makeLoop(true))),
     slider, lv.length ? h('div', { class: 'note w' }, 'Let op: deze route gaat over ' + lv.join(' en ') + ', die je hebt uitgezet.') : null, shut.length ? h('div', { class: 'note w' }, name(shut[0]) + ' is gesloten gemeld.') : null,
     over && h('div', { class: 'note' }, 'Hierin zit ongeveer ' + km(r.walk) + ' lopen, gemeten in een rechte lijn.'),
-    h('div', { style: 'margin-top:8px' }, r.steps.map(s => row(disc(s.f, s.mode), name(s), [s.mode === 'ski' ? LVL[s.f.grade] + ', ' : '', km(s.m) + ', ' + mins(s.sec), s.f ? ', ' : '', s.f && word(s.f)], () => fit(s.line)))),
+    h('div', { style: 'margin-top:8px' }, r.steps.map(s => row(disc(s.f, s.mode), name(s), [s.mode === 'ski' ? lvl(s.f) + ', ' : '', km(s.m) + ', ' + mins(s.sec), s.f ? ', ' : '', s.f && word(s.f)], () => fit(s.line)))),
     h('small', { style: 'margin-top:8px' }, 'Tijden zijn een schatting' + (unk ? ' en de status is van ' + unk + (unk > 1 ? ' onderdelen' : ' onderdeel') + ' onbekend' : '') + '. Borden en pistewacht gaan altijd voor.'));
   mark();
 }
@@ -364,21 +378,21 @@ function makeLoop(other) {
 
 /* ---------- 3D ---------- */
 const ALL = [[46.386, 8.022], [46.426, 8.095], [46.424, 8.122], [46.405, 8.12], [46.385, 8.03]];
-const pad3 = () => innerWidth >= 760 ? { top: 60, bottom: 40, left: 440, right: 90 } : { top: $('top').offsetHeight + 40, bottom: innerHeight - $('sheet').getBoundingClientRect().top + 24, left: 30, right: 76 };
+const pad3 = () => innerWidth >= 760 ? { top: 60, bottom: 40, left: 440, right: 90 } : { top: $('top').offsetHeight + 40, bottom: innerHeight - $('sheet').getBoundingClientRect().top + 24, left: 22, right: 40 };
 function data3() {
-  if (!V) return; const named = new Set();
+  if (!V) return;
   V.data({ rustig: !!(R && R.r), extra: R && R.r ? routePins().map(({ x, p }) => ({ p, i: x.mode === 'lift' ? 'l|' + C.title(x.f) : 'p|' + x.f.grade + '|' + (x.f.refs.join('/') || '•') })) : null,
-    pistes: F.filter(f => f.kind === 'piste').map(f => ({ id: f.id, c: f.c, grade: f.grade, refs: f.refs, dicht: stat(f) === 'closed' })), lifts: F.filter(f => f.kind === 'lift').map(f => ({ id: f.id, c: f.c, st: stat(f) })),
-    names: [...F.filter(f => f.kind === 'dorp' && !named.has(f.name) && named.add(f.name) && VILLAGE.test(f.name)).map(f => ({ k: 'd', t: f.name, p: f.c[0] })), ...tops.map(([t, z, a, b]) => ({ k: 't', t, z, p: [a, b] })), { k: 'g', t: 'Grosser Aletschgletscher', p: [46.437, 8.068] }] });
+    pistes: F.filter(f => f.kind === 'piste').map(f => ({ id: f.id, c: f.c, w: f.refs.length || f.name ? 1 : .65, geel: f.geel, grade: f.grade, refs: f.refs, dicht: stat(f) === 'closed' })), lifts: F.filter(f => f.kind === 'lift').map(f => ({ id: f.id, c: f.c, st: stat(f), t: liftIcon(f) })), eten: F.filter(f => f.kind === 'eten' && ele(f.c[0]) > 1750).map(f => ({ id: f.id, p: f.c[0] })),
+    names: [...villages().map(f => ({ k: 'd', t: f.name, p: f.c[0] })), ...F.filter(f => STATION[f.name]).map(f => ({ k: 'S', t: STATION[f.name], p: peakOf(f), id: f.id })), ...tops.map(([t, z, a, b]) => ({ k: 't', t, z, p: [a, b] })), { k: 'g', t: 'Grosser Aletschgletscher', p: [46.437, 8.068] }] });
 }
 let opening = null;
 function open3() {
   if (V) return Promise.resolve(V); if (opening) return opening;
   $('map3').hidden = false; $('d3').classList.add('wait'); document.body.classList.add('in3');
   return opening = window.Drie.open($('map3'), {
-    box: SHADE, winter: BASE.winter[1], foto: BASE.foto[1], flag: svg('flag'), far: p => far(p),
+    box: SHADE, winter: BASE.winter[1], foto: BASE.foto[1], flag: svg('flag'), icons: ICON, land: LAND, ele, far: p => far(p),
     onPick: id => { const f = F.find(x => x.id === id); if (f) info(f); }, onDrag: () => { follow = false; $('gps').classList.remove('on'); }, onFly: flying,
-  }).then(v => { V = v; $('map3').append(h('small', { class: 'bron' }, '© OpenStreetMap, swisstopo, Mapzen')); $('d3').setAttribute('aria-pressed', true); V.base(set.base3); data3(); drawRoute(); drawMe(); if (trackL) V.track(legs()); if (shadeUrl) V.shade(shadeUrl); fit(R && R.r ? R.r.line : ALL); return v; })
+  }).then(v => { V = v; $('map3').append(h('small', { class: 'bron' }, '© OpenStreetMap, swisstopo, Mapzen')); $('d3').setAttribute('aria-pressed', true); V.base(set.base3); data3(); drawRoute(); drawMe(); if (trackL) V.track(legs()); if (shadeUrl) V.shade(shadeUrl); R && R.r ? fit(R.r.line) : fitAll(); return v; })
     .catch(e => { close3(); say(e.message === 'relief' || e.message === 'script' ? 'De 3D-kaart kon niet laden. Open hem één keer met bereik.' : 'Je telefoon kan de 3D-kaart nu niet tonen.'); throw e; })
     .finally(() => { opening = null; $('d3').classList.remove('wait'); });
 }
@@ -452,12 +466,12 @@ function lifts() {
     old && h('div', { class: 'note w' }, 'Deze stand is ouder dan 4 uur. Routes houden er geen rekening meer mee.'),
     h('div', { class: 'nums' }, L1 && h('div', null, h('b', null, L1), h('small', null, 'liften open')), P1 && h('div', null, h('b', null, P1), h('small', null, 'pistes open'))),
     h('div', { class: 'cols' }, btn('alt', null, 'Vernieuwen', () => status(true)), h('a', { class: 'alt', href: 'https://www.siscontrol.ch/b006/sismap/aletsch/2?language=en', target: '_blank', rel: 'noopener' }, 'Officiële kaart')),
-    h('h2', null, 'Liften'), uniq('lift').map(f => row(disc(f), C.title(f), word(f), () => { info(f); fit(f.c); })), h('h2', null, 'Pistes'), uniq('piste').map(f => row(disc(f), C.title(f), [LVL[f.grade] + ', ', word(f)], () => { info(f); fit(f.c); })));
+    h('h2', null, 'Liften'), uniq('lift').sort((a, b) => (stat(b) === 'closed') - (stat(a) === 'closed')).map(f => row(disc(f), C.title(f), word(f), () => { info(f); fit(f.c); })), h('h2', null, 'Pistes'), uniq('piste').map(f => row(disc(f), C.title(f), [LVL[f.grade] + ', ', word(f)], () => { info(f); fit(f.c); })));
 }
 async function json(u, ms = 16000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) throw Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
 let busy = 0;
 async function status(force) {
-  if (!force && Date.now() - busy < 6e5) return; busy = Date.now();
+  if (!force && Date.now() - busy < 3e5) return; busy = Date.now();
   try {
     const i = await json('https://liftradar.eu/json/ch/aletsch-arena.json'); let d = {};
     if (i.details) try { const u = new URL(i.details, 'https://liftradar.eu/'); if (u.origin === 'https://liftradar.eu') d = await json(u.href); } catch (e) {}
@@ -465,7 +479,7 @@ async function status(force) {
     live = { at: isNaN(at) ? 0 : at, sum: { lifts: i.lifts, slopes: i.slopes }, snow: i.snow, ava: i.avalanche, lifts: d.lifts || [], slopes: d.slopes || [] }; save('ak10live', live); net = null; draw();
     if (R && !R.nav && !R.stops && tab === 'route' && !view) go(R.goal, R.any);
   } catch (e) { busy = 0; if (force) say('De liftstatus is nu niet bereikbaar.'); }
-  if (tab === 'liften' && !view) lifts();
+  if (tab === 'liften' && !view) lifts(); else if (tab === 'route' && !view && !R) home();
 }
 
 /* ---------- weer ---------- */
@@ -545,10 +559,11 @@ async function offline() {
 function layersTab() {
   tab = 'route'; view = 'lagen'; fold(false); const off = load('ak10off');
   const close = () => { view = null; R ? plan() : home(); };
-  if (V) return show(head('3D-kaart', 'Schuif met één vinger. Draai, kantel en zoom met twee.', close), h('div', { class: 'chips' }, [['sneeuw', 'Sneeuw'], ['kaart', 'Topografisch'], ['foto', 'Luchtfoto']].map(([k, t]) => btn('', null, t, () => { set.base3 = k; keep(); V.base(k); layersTab(); }, { 'aria-pressed': String(set.base3 === k) }))), h('small', null, 'Sneeuw werkt zonder bereik. De luchtfoto is in de zomer gemaakt.'), btn('alt', 'layers', 'Terug naar de platte kaart', () => { set.plat = true; keep(); close3(); }, { style: 'width:100%;margin-top:10px' }));
+  const key = [h('h2', null, 'Wat betekenen de kleuren?'), h('div', { class: 'key' }, [[LC.open, 'Lift open'], [LC.closed, 'Lift dicht'], [LC[''], 'Lift, status onbekend'], [COL.easy, 'Blauwe piste'], [COL.intermediate, 'Rode piste'], [COL.advanced, 'Zwarte piste'], ['#e09a00', 'Gele route: gemarkeerd, vaak niet geprepareerd of gecontroleerd'], ['#8a929c', 'Piste dicht']].map(([c, t]) => h('span', null, h('i', { style: 'background:' + c }), t))), h('small', null, 'Bij pistes in kleur is de status soms onbekend. Tik een piste aan om het te zien.')];
+  if (V) return show(head('3D-kaart', 'Schuif met één vinger. Draai, kantel en zoom met twee.', close), h('div', { class: 'chips' }, [['sneeuw', 'Pistekaart'], ['kaart', 'Topografisch'], ['foto', 'Luchtfoto']].map(([k, t]) => btn('', null, t, () => { set.base3 = k; keep(); V.base(k); layersTab(); }, { 'aria-pressed': String(set.base3 === k) }))), h('small', null, 'De pistekaart werkt zonder bereik. De luchtfoto is in de zomer gemaakt.'), key, btn('alt', 'layers', 'Terug naar de platte kaart', () => { set.plat = true; keep(); close3(); }, { style: 'width:100%;margin-top:10px' }));
   show(head('Kaart', null, close), h('div', { class: 'chips' }, Object.entries(BASE).map(([k, [t]]) => btn('', null, t, () => { set.kaart = k; keep(); setBase(); layersTab(); }, { 'aria-pressed': String(set.kaart === k) }))),
-    btn('alt', 'sos', set.steep ? 'Steile hellingen: aan' : 'Steile hellingen: uit', () => { set.steep = !set.steep; keep(); setBase(); layersTab(); }, { style: 'width:100%', 'aria-pressed': String(set.steep) }), h('small', { style: 'margin-top:4px' }, 'Kleurt hellingen vanaf 30°. Dit is geen lawinebericht.'),
-    h('h2', null, 'Zonder bereik'), h('small', null, 'Pistes, liften, routes en hoogtes werken altijd offline. De rustige kaart en 3D ook. Alleen de topografische kaart moet je apart opslaan.'), btn('alt', null, dl ? 'Bezig met opslaan, tik om te stoppen' : off ? 'Opgeslagen, opnieuw controleren' : 'Topografische kaart opslaan', offline, { id: 'dl', style: 'width:100%;margin-top:8px' }));
+    key, btn('alt', 'sos', set.steep ? 'Steile hellingen: aan' : 'Steile hellingen: uit', () => { set.steep = !set.steep; keep(); setBase(); layersTab(); }, { style: 'width:100%', 'aria-pressed': String(set.steep) }), h('small', { style: 'margin-top:4px' }, 'Kleurt hellingen vanaf 30°. Dit is geen lawinebericht.'),
+    h('h2', null, 'Zonder bereik'), h('small', null, 'Pistes, liften, routes en hoogtes werken altijd offline. De pistekaart en 3D ook. Alleen de topografische kaart moet je apart opslaan.'), btn('alt', null, dl ? 'Bezig met opslaan, tik om te stoppen' : off ? 'Opgeslagen, opnieuw controleren' : 'Topografische kaart opslaan', offline, { id: 'dl', style: 'width:100%;margin-top:8px' }));
 }
 $('layers').onclick = layersTab;
 
@@ -581,7 +596,7 @@ async function start() {
   try { const r = await fetch('data/hoogte.bin'); if (r.ok) ele = C.terrain(await r.arrayBuffer()); } catch (e) {}
   fetch('data/horizon.bin').then(r => r.ok && r.arrayBuffer()).then(b => { if (b) far = C.terrain(b, { s: 46.05, w: 7.5, dLat: .002, dLon: .003, rows: 326, cols: 384 }); }).catch(() => {});
   tops = await json('data/toppen.json').catch(() => []);
-  await area(); if (F.length && !me) fit(ALL); const x = readLink(location.hash);
+  await area(); if (F.length && !me) fitAll(); const x = readLink(location.hash);
   if (x) { history.replaceState(null, '', location.pathname); info(spot(x.p, x.name)); center(x.p, 15); say(x.name + ' stond hier om ' + clock(x.t) + '.'); } else resume();
   if (!set.plat) open3().catch(() => {});
   status(); setInterval(() => { if (!document.hidden) { status(); check(); } }, 6e4);

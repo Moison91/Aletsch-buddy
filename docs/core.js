@@ -69,7 +69,7 @@ function parse(elements, ele = () => null) {
       if (/expert|extreme|freeride/.test(grade)) grade = 'advanced';
       if (!LEVELS.includes(grade)) grade = '';
       out.push({ id, kind: 'piste', type: t['piste:type'], both: t.oneway === 'no' || t['piste:oneway'] === 'no',
-        name, refs, grade, c: g });
+        name, refs, grade, geel: ROUTE.test(name), c: g });
     } else {
       const p = e.type === 'node' ? [e.lat, e.lon] : e.center ? [e.center.lat, e.center.lon] : g[0];
       if (!p || !t.name) continue;
@@ -81,7 +81,7 @@ function parse(elements, ele = () => null) {
   // stukken zonder naam krijgen de naam van hun nummer, als die eenduidig is
   const byRef = new Map();
   for (const f of out) if (f.kind === 'piste' && f.name && f.refs.length === 1) (byRef.get(f.refs[0]) || byRef.set(f.refs[0], new Set()).get(f.refs[0])).add(f.name);
-  for (const f of out) if (f.kind === 'piste' && !f.name && f.refs.length === 1) { const n = byRef.get(f.refs[0]); if (n && n.size === 1) f.name = [...n][0]; }
+  for (const f of out) if (f.kind === 'piste' && !f.name && f.refs.length === 1) { const n = byRef.get(f.refs[0]); if (n && n.size === 1) f.name = [...n][0]; if (f.name) f.geel = ROUTE.test(f.name); }
   return out;
 }
 function split(s) { return String(s || '').split(/[;,/]/).map(x => x.trim()).filter(Boolean); }
@@ -94,6 +94,8 @@ const ALIAS = Object.fromEntries([
   ['Betten Talstation - Betten Dorf', 'Bettmeralp Talstation – Betten Dorf'], ['Betten - Bettmeralp', 'Bettmeralp Talstation – Bettmeralp'],
   ['Bättmer-Hitta', 'Bättmerhitta'], ['Blätz', 'Blätz (Fieschertal)'],
 ].map(([a, b]) => [norm(a), norm(b)]));
+const PISTE = Object.fromEntries([['Abfahrtsroute Lax ab Galvera Tal', 'Abfahrt Lax ab Galvera Tal'], ['Abfahrtsroute nach Fiesch', 'Abfahrt Fiesch ab Heimatt Tal'], ['Brunnega', 'Brunnegga']].map(([a, b]) => [norm(a), norm(b)]));
+const ROUTE = /^(Abfahrtsroute|Die Abfahrt|Riederhoru|Salzgäb$)/; // volgens het skigebied een gele route, geen gewone piste
 const loose = s => { // zonder plaatsnaam achteraan, Romeinse cijfers als gewone
   const w = String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ');
   if (w.length > 1 && /^(riederalp|bettmeralp|fiescheralp)$/.test(w[w.length - 1])) w.pop();
@@ -102,7 +104,7 @@ const loose = s => { // zonder plaatsnaam achteraan, Romeinse cijfers als gewone
 /* Status uit LiftRadar koppelen. Ouder dan vier uur telt als onbekend, net als tegenstrijdige meldingen. */
 function statusOf(f, live, now = Date.now()) {
   if (!live || !live.at || now - live.at > 144e5) return '';
-  const src = (f.kind === 'lift' ? live.lifts : f.kind === 'piste' ? live.slopes : null) || [], refs = f.refs.map(norm), n = norm(f.name), al = f.kind === 'lift' && ALIAS[n];
+  const src = (f.kind === 'lift' ? live.lifts : f.kind === 'piste' ? live.slopes : null) || [], refs = f.refs.map(norm), n = norm(f.name), al = (f.kind === 'lift' ? ALIAS : PISTE)[n];
   const by = t => src.filter(t);
   let got = by(x => x.ref != null && refs.includes(norm(x.ref)));
   if (!got.length && n) got = by(x => norm(x.name) === (al || n));
@@ -368,6 +370,8 @@ function steep(c, ele) {
 }
 /* Punt op m meter langs een lijn. */
 function at(l, m) { for (let i = 1; i < l.length; i++) { const d = dist(l[i - 1], l[i]); if (m <= d || i === l.length - 1) { const t = d ? Math.min(1, m / d) : 0; return [l[i - 1][0] + t * (l[i][0] - l[i - 1][0]), l[i - 1][1] + t * (l[i][1] - l[i - 1][1])]; } m -= d; } return l[0]; }
+/* Hoekige lijnen vloeiend maken, alleen om te tekenen. */
+function smooth(c) { for (let k = 0; k < 2 && c.length > 2; k++) { const o = [c[0]]; for (let i = 0; i < c.length - 1; i++) { const a = c[i], b = c[i + 1]; if (i) o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25]); if (i < c.length - 2) o.push([a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } o.push(c[c.length - 1]); c = o; } return c; }
 function bearing(a, b) { return (Math.atan2((b[1] - a[1]) * Math.cos(a[0] * RAD), b[0] - a[0]) / RAD + 360) % 360; }
 
 /* Zonnestand in graden: hoogte boven de horizon en richting vanaf het noorden. */
@@ -437,6 +441,6 @@ function feed(day, g, z) {
 function closeRun(day) { if ((day.st.run || 0) >= 40) day.runs++; day.st.run = 0; }
 const runsOf = d => d.runs + (d.mode === 'ski' && (d.st?.run || 0) >= 40 ? 1 : 0);
 
-const api = { LEVELS, PACE, dist, key, length, terrain, parse, statusOf, title, project, nearestOn, build, route, concat, via, tour, steep, at, bearing, sun, sunny, progress, deadline, newDay, feed, runsOf, norm };
+const api = { LEVELS, PACE, dist, key, length, terrain, parse, statusOf, title, project, nearestOn, build, route, concat, via, tour, steep, at, smooth, bearing, sun, sunny, progress, deadline, newDay, feed, runsOf, norm };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);

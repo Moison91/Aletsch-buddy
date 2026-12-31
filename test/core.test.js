@@ -68,3 +68,7 @@ test('versienummer in app.js en sw.js is gelijk', () => {
   const t = n => fs.readFileSync(path.join(__dirname, '../docs', n), 'utf8');
   A.equal(/const VERSIE = (\d+)/.exec(t('app.js'))[1], /const VERSIE = 'ak(\d+)-/.exec(t('sw.js'))[1]);
 });
+test('gele dalroutes krijgen hun status', () => {
+  const f = C.parse([{ type: 'way', id: 1, tags: { 'piste:type': 'downhill', 'piste:name': 'Abfahrtsroute Lax ab Galvera Tal', 'piste:ref': '79' }, geometry: [{ lat: 46.41, lon: 8.1 }, { lat: 46.4, lon: 8.11 }] }])[0];
+  A.equal(f.geel, true); A.equal(C.statusOf(f, { at: 1000, lifts: [], slopes: [{ name: 'Abfahrt Lax ab Galvera Tal', status: 'closed' }] }, 2000), 'closed');
+});

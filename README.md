@@ -11,7 +11,7 @@ Pistebuddy voor de Aletsch Arena: 3D-kaart, routes, liftstatus, weer, zon en sch
 - `docs/` is de website. GitHub Pages publiceert die map vanaf `main`. Er is geen bouwstap.
 - Verhoog bij elke wijziging `VERSIE` in `docs/app.js` én `docs/sw.js`, anders houden telefoons de oude versie.
 - Testen: `node --test test/core.test.js`
-- Kaartdata verversen: `node tools/gebied.js`. Reliëf: `python3 tools/hoogte.py docs/data/hoogte.bin`, `python3 tools/relief.py docs/data`, `python3 tools/sneeuw.py docs/data`.
+- Kaartdata verversen: `node tools/gebied.js`. Reliëf: `python3 tools/hoogte.py docs/data/hoogte.bin`, `python3 tools/relief.py docs/data`. Ondergrond: zie `tools/landschap.py`.
 
 ## Bronnen
 
